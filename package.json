@@ -1,32 +1,27 @@
 {
   "name": "livery",
   "version": "2.0.0",
-  "description": "Zero-ASAR futuristic frosted-glass UI, custom wallpaper & Acrylic engine, search/prompt bar transparency studio, and multi-platform live enhancer for Antigravity, Claude, Codex, ChatGPT, Kimi, Ollama, OpenCode, DeepSeek, Hermes & Web AI dashboards.",
+  "description": "Livery: clear glass themes, wallpapers and a corner panel for your AI apps (Claude, ChatGPT, Codex, Kimi, DeepSeek, Ollama, Antigravity and more). Runtime only; never touches app files.",
   "type": "module",
   "license": "GPL-3.0",
-  "homepage": "https://github.com/AllGASSNOBREAKSS/livery#readme",
+  "homepage": "https://github.com/AllGASSNOBREAKSS/prismdeck#readme",
   "repository": {
     "type": "git",
     "url": "https://github.com/AllGASSNOBREAKSS/livery.git"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.18.0"
   },
   "scripts": {
-    "app": "node cli/desktop-app.mjs",
-    "desktop": "node cli/desktop-app.mjs",
-    "build:desktop": "node cli/desktop-app.mjs --build-only --force",
-    "studio": "node cli/studio.mjs",
-    "daemon": "node sidecars/daemon/main.mjs",
-    "shutdown": "node cli/studio.mjs --shutdown",
-    "inject": "node cli/inject.mjs",
-    "watch": "node cli/inject.mjs --watch",
-    "remove": "node cli/remove.mjs",
-    "install:plugin": "node cli/install-plugin.mjs",
-    "autostart:install": "node cli/autostart.mjs install",
-    "autostart:uninstall": "node cli/autostart.mjs uninstall",
-    "autostart:status": "node cli/autostart.mjs status",
-    "platforms": "node cli/platforms.mjs",
-    "test": "node --test test/*.test.mjs"
+    "engine": "node engine/main.mjs",
+    "platforms": "node engine/cli/platforms.mjs",
+    "build:runtime": "node runtime/build.mjs",
+    "prepare:resources": "node scripts/fetch-ffmpeg.mjs && node scripts/prepare-resources.mjs",
+    "build:engine": "node scripts/build-engine.mjs",
+    "build:ui": "npm --prefix ui run build",
+    "test": "node --test test/*.test.mjs",
+    "test:all": "npm test && npm --prefix runtime test && npm --prefix ui test",
+    "tauri": "tauri",
+    "release:local": "node scripts/release-local.mjs"
   }
 }

@@ -1,99 +1,100 @@
-import { THEME_PRESETS } from '../themes/presets.mjs';
+import { FONTS, THEMES } from '../../shared/themes.ts';
 import { PLATFORM_IDS } from '../platforms/registry.mjs';
 
-const PRESET_LIST = Object.values(THEME_PRESETS);
+export const CONFIG_VERSION = 3;
+export const THEME_IDS = Object.freeze(THEMES.map((t) => t.id));
+export const FONT_IDS = Object.freeze(Object.keys(FONTS));
+export const EDGE_STYLES = Object.freeze(['specular', 'hairline', 'glow', 'none']);
+export const DITHER_PATTERNS = Object.freeze(['veil', 'horizon', 'dunes', 'waves']);
 
-export const PRESET_IDS = Object.freeze(PRESET_LIST.map((p) => p.id));
-
-export const DARK_PRESET_IDS = Object.freeze(
-  PRESET_LIST.filter((p) => p.appearance === 'dark').map((p) => p.id)
-);
-export const LIGHT_PRESET_IDS = Object.freeze(
-  PRESET_LIST.filter((p) => p.appearance === 'light').map((p) => p.id)
-);
-export const SUPPORTED_LANGUAGES = Object.freeze(['en', 'vi', 'zh', 'es', 'fr', 'hi']);
-export const SEARCH_BORDER_STYLES = Object.freeze(['prismatic', 'specular', 'neon', 'minimal']);
-
-const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
-const CHAT_WIDTH_NUM_RE = /^\d{3,4}$/;
-const DANGEROUS_FONT_CHARS_RE = /[{};<>\\]|url\s*\(|expression\s*\(/gi;
-
-function buildDefaultPlatformsMap() {
-  const map = {};
-  for (const id of PLATFORM_IDS) {
-    map[id] = true;
-  }
-  return Object.freeze(map);
-}
-
-export const DEFAULT_CONFIG = Object.freeze({
-  version: 2,
-  ui: {
-    language: 'en',
-    showQuickLauncher: true,
-    studioPort: 19430,
-    launchOnStartup: false,
-    closeDaemonOnExit: false,
-  },
-  theme: {
-    enabled: true,
-    preset: 'aether-quantum',
-    darkPreset: 'aether-quantum',
-    lightPreset: 'frosted-daylight',
-    mode: 'auto',
-    accentColor: '',
-    fontSans: '',
-    fontMono: '',
-    fontSize: 14,
-    glassEnabled: true,
-    glassBlur: 22,
-    surfaceOpacity: 0.40,
-    chatMaxWidth: '900',
-    customCssEnabled: true,
-    animatedAppLogo: true,
-    animatedLogoSpeed: 'normal',
-  },
-  searchBar: {
-    enabled: true,
-    opacity: 0.34,
-    blur: 24,
-    borderStyle: 'prismatic',
-    radius: 20,
-    glowIntensity: 0.45,
-  },
-  wallpaper: {
-    enabled: true,
-    activeId: '',
-    opacity: 0.74,
-    blur: 0,
-    dim: 0.22,
-    brightness: 0.96,
-    matte: 0.18,
-    vignette: 0.26,
-    saturation: 1.12,
-    fit: 'cover',
-    ambientAura: true,
-    pauseOnBlur: false,
-    ecoMode: true,
-  },
-  platforms: buildDefaultPlatformsMap(),
-  wallpaperEngine: {
-    autoDiscover: true,
-    customPaths: [],
-    watchWorkshop: true,
-  },
-  composer: {
-    showContextMeter: true,
-    contextMeterStyle: 'pill',
-    contextMaxTokensOverride: 0,
-    showModelLogos: true,
-    modelLogoSize: 16,
-  },
+/** v1 preset id -> nearest v2 theme id. */
+export const LEGACY_PRESET_MAP = Object.freeze({
+  'aether-quantum': 'prism-ice',
+  'solaris-neon': 'amber-glass',
+  'midnight-glass': 'midnight',
+  'obsidian-slate': 'graphite',
+  'tokyo-night': 'tokyo',
+  sakura: 'sakura',
+  crimson: 'lava',
+  'catppuccin-mocha': 'mocha',
+  dracula: 'dracula',
+  'rose-pine': 'rose-pine',
+  gruvbox: 'gruvbox',
+  cyberpunk: 'synthwave',
+  emerald: 'toxic',
+  amethyst: 'dracula',
+  'frosted-daylight': 'daylight',
+  'warm-paper': 'paper',
+  'nord-snow': 'porcelain',
+  'sakura-day': 'mint-milk',
 });
 
-function clampNumber(value, min, max, fallback, decimals = null) {
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const DANGEROUS_FONT_CHARS_RE = /[{};<>\\]|url\s*\(|expression\s*\(/gi;
+const WALLPAPER_RE = /^(?:theme|desktop|dither:(?:veil|horizon|dunes|waves)|builtin:[a-z0-9-]{1,40}|vault:[a-zA-Z0-9._-]{1,120}|we:[a-zA-Z0-9._-]{1,120})$/;
+
+export const DEFAULT_TWEAKS = Object.freeze({
+  sidebar: 'show',
+  chatWidth: 'normal',
+  density: 'comfortable',
+  composer: 'docked',
+  taskPanel: true,
+  font: 'theme',
+  fontSize: 14,
+  lineHeight: 1.55,
+  accent: 'theme',
+  bubble: 'glass',
+  radius: 'theme',
+  grain: false,
+  scanlines: false,
+  vignette: true,
+  glow: false,
+  hideUpgrade: true,
+  hideDisclaimer: false,
+  hideModelPicker: false,
+  zen: false,
+  autoDayNight: false,
+  cursorTrail: false,
+});
+
+export const DEFAULT_SETTINGS = Object.freeze({
+  startWithWindows: true,
+  keepRunning: true,
+  autoUpdate: true,
+  pauseHidden: true,
+  batterySaver: true,
+  capBlur: true,
+  showLowRes: false,
+  watchWorkshop: true,
+  weAutoDiscover: true,
+  weCustomPaths: [],
+  firstRunDone: false,
+});
+
+export const DEFAULT_CONFIG = Object.freeze({
+  version: CONFIG_VERSION,
+  enabled: true,
+  themeId: 'clear',
+  glass: 6,
+  blur: 14,
+  dim: 18,
+  edge: 'specular',
+  wallpaper: 'theme',
+  tweaks: DEFAULT_TWEAKS,
+  perApp: {},
+  smart: true,
+  motion: true,
+  orb: true,
+  settings: DEFAULT_SETTINGS,
+});
+
+function isObj(v) {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
+
+export function clampNumber(value, min, max, fallback, decimals = null) {
   const num = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(num)) return fallback;
+  if (value === null || value === '' || !Number.isFinite(num)) return fallback;
   const clamped = Math.min(max, Math.max(min, num));
   if (decimals === null) return Math.round(clamped);
   const factor = 10 ** decimals;
@@ -107,9 +108,11 @@ function asBoolean(value, fallback) {
   return fallback;
 }
 
-/**
- * Strips CSS-breaking or injection characters from user-provided font stack strings.
- */
+function oneOf(value, list, fallback) {
+  return list.includes(value) ? value : fallback;
+}
+
+/** Strips CSS-breaking or injection characters from font stack strings. */
 export function sanitizeFontStack(raw) {
   if (typeof raw !== 'string') return '';
   return raw
@@ -119,170 +122,240 @@ export function sanitizeFontStack(raw) {
     .slice(0, 200);
 }
 
-/**
- * Neutralizes closing style tags in custom CSS so injected <style> blocks cannot break out.
- */
+/** Neutralizes closing style tags in custom CSS so injected <style> blocks cannot break out. */
 export function sanitizeCss(raw) {
   if (typeof raw !== 'string') return '';
-  return raw
-    .replace(/<\/\s*style/gi, '/* blocked style-end */')
-    .slice(0, 200000);
+  return raw.replace(/<\/\s*style/gi, '/* blocked style-end */').slice(0, 200000);
 }
 
-function normalizeChatMaxWidth(raw, fallback) {
-  if (raw === 'full') return 'full';
-  const str = String(raw ?? '').trim();
-  if (CHAT_WIDTH_NUM_RE.test(str)) {
-    const num = Number(str);
-    return String(Math.min(1600, Math.max(640, num)));
-  }
+export function sanitizeWallpaper(raw, fallback = 'theme') {
+  if (typeof raw !== 'string') return fallback;
+  const v = raw.trim();
+  return WALLPAPER_RE.test(v) ? v : fallback;
+}
+
+export function sanitizeAccent(raw, fallback = 'theme') {
+  if (raw === 'theme') return 'theme';
+  if (typeof raw === 'string' && HEX_COLOR_RE.test(raw.trim())) return raw.trim().toLowerCase();
   return fallback;
 }
 
-function normalizeCustomPaths(raw) {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set();
-  const out = [];
-  for (const item of raw) {
-    if (typeof item !== 'string') continue;
-    const trimmed = item.trim();
-    if (!trimmed || trimmed.length > 500 || seen.has(trimmed)) continue;
-    seen.add(trimmed);
-    out.push(trimmed);
-    if (out.length >= 20) break;
-  }
-  return out;
-}
-
-function normalizePlatformsMap(raw) {
-  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const out = {};
-  for (const id of PLATFORM_IDS) {
-    out[id] = asBoolean(src[id], true);
-  }
-  return out;
-}
-
-/**
- * Validates and normalizes an arbitrary configuration object against the Livery schema.
- */
-export function validateConfig(raw) {
-  const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const uiSrc = src.ui && typeof src.ui === 'object' ? src.ui : {};
-  const themeSrc = src.theme && typeof src.theme === 'object' ? src.theme : {};
-  const sbSrc = src.searchBar && typeof src.searchBar === 'object' ? src.searchBar : {};
-  const wpSrc = src.wallpaper && typeof src.wallpaper === 'object' ? src.wallpaper : {};
-  const weSrc = src.wallpaperEngine && typeof src.wallpaperEngine === 'object' ? src.wallpaperEngine : {};
-  const compSrc = src.composer && typeof src.composer === 'object' ? src.composer : {};
-
-  const preset = PRESET_IDS.includes(themeSrc.preset) ? themeSrc.preset : DEFAULT_CONFIG.theme.preset;
-  const inferredDark = DARK_PRESET_IDS.includes(preset) ? preset : DEFAULT_CONFIG.theme.darkPreset;
-  const inferredLight = LIGHT_PRESET_IDS.includes(preset) ? preset : DEFAULT_CONFIG.theme.lightPreset;
-
-  const darkPreset = DARK_PRESET_IDS.includes(themeSrc.darkPreset) ? themeSrc.darkPreset : inferredDark;
-  const lightPreset = LIGHT_PRESET_IDS.includes(themeSrc.lightPreset) ? themeSrc.lightPreset : inferredLight;
-
-  const accentRaw = typeof themeSrc.accentColor === 'string' ? themeSrc.accentColor.trim() : '';
-  const accentColor = HEX_COLOR_RE.test(accentRaw) ? accentRaw.toUpperCase() : '';
-
-  const activeIdRaw = typeof wpSrc.activeId === 'string' ? wpSrc.activeId.trim() : '';
-  const activeId = /^[a-zA-Z0-9._-]{1,120}$/.test(activeIdRaw) ? activeIdRaw : '';
-
+export function validateTweaks(raw, base = DEFAULT_TWEAKS) {
+  const src = isObj(raw) ? raw : {};
+  const d = base;
   return {
-    version: 2,
-    ui: {
-      language: SUPPORTED_LANGUAGES.includes(uiSrc.language) ? uiSrc.language : DEFAULT_CONFIG.ui.language,
-      showQuickLauncher: asBoolean(uiSrc.showQuickLauncher, DEFAULT_CONFIG.ui.showQuickLauncher),
-      studioPort: clampNumber(uiSrc.studioPort, 1024, 65535, DEFAULT_CONFIG.ui.studioPort),
-      launchOnStartup: asBoolean(uiSrc.launchOnStartup, DEFAULT_CONFIG.ui.launchOnStartup),
-      closeDaemonOnExit: asBoolean(uiSrc.closeDaemonOnExit, DEFAULT_CONFIG.ui.closeDaemonOnExit),
-    },
-    theme: {
-      enabled: asBoolean(themeSrc.enabled, DEFAULT_CONFIG.theme.enabled),
-      preset,
-      darkPreset,
-      lightPreset,
-      mode: ['auto', 'dark', 'light'].includes(themeSrc.mode) ? themeSrc.mode : DEFAULT_CONFIG.theme.mode,
-      accentColor,
-      fontSans: sanitizeFontStack(themeSrc.fontSans),
-      fontMono: sanitizeFontStack(themeSrc.fontMono),
-      fontSize: clampNumber(themeSrc.fontSize, 12, 18, DEFAULT_CONFIG.theme.fontSize),
-      glassEnabled: asBoolean(themeSrc.glassEnabled, DEFAULT_CONFIG.theme.glassEnabled),
-      glassBlur: clampNumber(themeSrc.glassBlur, 0, 36, DEFAULT_CONFIG.theme.glassBlur),
-      surfaceOpacity: clampNumber(themeSrc.surfaceOpacity, 0.12, 1.0, DEFAULT_CONFIG.theme.surfaceOpacity, 2),
-      chatMaxWidth: normalizeChatMaxWidth(themeSrc.chatMaxWidth, DEFAULT_CONFIG.theme.chatMaxWidth),
-      customCssEnabled: asBoolean(themeSrc.customCssEnabled, DEFAULT_CONFIG.theme.customCssEnabled),
-      animatedAppLogo: asBoolean(themeSrc.animatedAppLogo, DEFAULT_CONFIG.theme.animatedAppLogo),
-      animatedLogoSpeed: ['slow', 'normal', 'fast'].includes(themeSrc.animatedLogoSpeed)
-        ? themeSrc.animatedLogoSpeed
-        : DEFAULT_CONFIG.theme.animatedLogoSpeed,
-    },
-    searchBar: {
-      enabled: asBoolean(sbSrc.enabled, DEFAULT_CONFIG.searchBar.enabled),
-      opacity: clampNumber(sbSrc.opacity, 0.05, 0.95, DEFAULT_CONFIG.searchBar.opacity, 2),
-      blur: clampNumber(sbSrc.blur, 0, 36, DEFAULT_CONFIG.searchBar.blur),
-      borderStyle: SEARCH_BORDER_STYLES.includes(sbSrc.borderStyle)
-        ? sbSrc.borderStyle
-        : DEFAULT_CONFIG.searchBar.borderStyle,
-      radius: clampNumber(sbSrc.radius, 8, 32, DEFAULT_CONFIG.searchBar.radius),
-      glowIntensity: clampNumber(sbSrc.glowIntensity, 0, 1.0, DEFAULT_CONFIG.searchBar.glowIntensity, 2),
-    },
-    wallpaper: {
-      enabled: asBoolean(wpSrc.enabled, DEFAULT_CONFIG.wallpaper.enabled),
-      activeId,
-      opacity: clampNumber(wpSrc.opacity, 0.05, 1.0, DEFAULT_CONFIG.wallpaper.opacity, 2),
-      blur: clampNumber(wpSrc.blur, 0, 28, DEFAULT_CONFIG.wallpaper.blur),
-      dim: clampNumber(wpSrc.dim, 0, 0.85, DEFAULT_CONFIG.wallpaper.dim, 2),
-      brightness: clampNumber(wpSrc.brightness, 0.25, 1.4, DEFAULT_CONFIG.wallpaper.brightness, 2),
-      matte: clampNumber(wpSrc.matte, 0, 0.85, DEFAULT_CONFIG.wallpaper.matte, 2),
-      vignette: clampNumber(wpSrc.vignette, 0, 0.85, DEFAULT_CONFIG.wallpaper.vignette, 2),
-      saturation: clampNumber(wpSrc.saturation, 0.5, 1.8, DEFAULT_CONFIG.wallpaper.saturation, 2),
-      fit: wpSrc.fit === 'contain' ? 'contain' : 'cover',
-      ambientAura: asBoolean(wpSrc.ambientAura, DEFAULT_CONFIG.wallpaper.ambientAura),
-      pauseOnBlur: asBoolean(wpSrc.pauseOnBlur, DEFAULT_CONFIG.wallpaper.pauseOnBlur),
-      ecoMode: asBoolean(wpSrc.ecoMode, DEFAULT_CONFIG.wallpaper.ecoMode),
-    },
-    platforms: normalizePlatformsMap(src.platforms),
-    wallpaperEngine: {
-      autoDiscover: asBoolean(weSrc.autoDiscover, DEFAULT_CONFIG.wallpaperEngine.autoDiscover),
-      customPaths: normalizeCustomPaths(weSrc.customPaths),
-      watchWorkshop: asBoolean(weSrc.watchWorkshop, DEFAULT_CONFIG.wallpaperEngine.watchWorkshop),
-    },
-    composer: {
-      showContextMeter: asBoolean(compSrc.showContextMeter, DEFAULT_CONFIG.composer.showContextMeter),
-      contextMeterStyle: ['pill', 'ring', 'bar'].includes(compSrc.contextMeterStyle)
-        ? compSrc.contextMeterStyle
-        : DEFAULT_CONFIG.composer.contextMeterStyle,
-      contextMaxTokensOverride:
-        Number(compSrc.contextMaxTokensOverride) > 0
-          ? clampNumber(compSrc.contextMaxTokensOverride, 32000, 2000000, 0)
-          : 0,
-      showModelLogos: asBoolean(compSrc.showModelLogos, DEFAULT_CONFIG.composer.showModelLogos),
-      modelLogoSize: clampNumber(compSrc.modelLogoSize, 12, 22, DEFAULT_CONFIG.composer.modelLogoSize),
-    },
+    sidebar: oneOf(src.sidebar, ['show', 'auto', 'hidden'], d.sidebar),
+    chatWidth: oneOf(src.chatWidth, ['narrow', 'normal', 'wide', 'full'], d.chatWidth),
+    density: oneOf(src.density, ['comfortable', 'compact'], d.density),
+    composer: oneOf(src.composer, ['docked', 'floating'], d.composer),
+    taskPanel: asBoolean(src.taskPanel, d.taskPanel),
+    font: src.font === 'theme' || FONT_IDS.includes(src.font) ? src.font : d.font,
+    fontSize: clampNumber(src.fontSize, 11, 20, d.fontSize),
+    lineHeight: clampNumber(src.lineHeight, 1.2, 2, d.lineHeight, 2),
+    accent: sanitizeAccent(src.accent, d.accent),
+    bubble: oneOf(src.bubble, ['accent', 'glass', 'outline', 'none'], d.bubble),
+    radius: src.radius === 'theme' ? 'theme' : src.radius === undefined ? d.radius : clampNumber(src.radius, 0, 32, d.radius === 'theme' ? 16 : d.radius),
+    grain: asBoolean(src.grain, d.grain),
+    scanlines: asBoolean(src.scanlines, d.scanlines),
+    vignette: asBoolean(src.vignette, d.vignette),
+    glow: asBoolean(src.glow, d.glow),
+    hideUpgrade: asBoolean(src.hideUpgrade, d.hideUpgrade),
+    hideDisclaimer: asBoolean(src.hideDisclaimer, d.hideDisclaimer),
+    hideModelPicker: asBoolean(src.hideModelPicker, d.hideModelPicker),
+    zen: asBoolean(src.zen, d.zen),
+    autoDayNight: asBoolean(src.autoDayNight, d.autoDayNight),
+    cursorTrail: asBoolean(src.cursorTrail, d.cursorTrail),
   };
 }
 
-/**
- * Deep-merges a partial patch onto an existing validated config.
- */
+function validateSettings(raw) {
+  const src = isObj(raw) ? raw : {};
+  const d = DEFAULT_SETTINGS;
+  const paths = Array.isArray(src.weCustomPaths)
+    ? [...new Set(src.weCustomPaths.filter((p) => typeof p === 'string' && p.trim() && p.length <= 500).map((p) => p.trim()))].slice(0, 20)
+    : [];
+  return {
+    startWithWindows: asBoolean(src.startWithWindows, d.startWithWindows),
+    keepRunning: asBoolean(src.keepRunning, d.keepRunning),
+    autoUpdate: asBoolean(src.autoUpdate, d.autoUpdate),
+    pauseHidden: asBoolean(src.pauseHidden, d.pauseHidden),
+    batterySaver: asBoolean(src.batterySaver, d.batterySaver),
+    capBlur: asBoolean(src.capBlur, d.capBlur),
+    showLowRes: asBoolean(src.showLowRes, d.showLowRes),
+    watchWorkshop: asBoolean(src.watchWorkshop, d.watchWorkshop),
+    weAutoDiscover: asBoolean(src.weAutoDiscover, d.weAutoDiscover),
+    weCustomPaths: paths,
+    firstRunDone: asBoolean(src.firstRunDone, d.firstRunDone),
+  };
+}
+
+/** Per-app overrides accept the same look fields as the global config. */
+function validateOverrides(raw) {
+  if (!isObj(raw)) return undefined;
+  const out = {};
+  if (raw.glass !== undefined) out.glass = clampNumber(raw.glass, 0, 95, 6);
+  if (raw.blur !== undefined) out.blur = clampNumber(raw.blur, 0, 36, 14);
+  if (raw.dim !== undefined) out.dim = clampNumber(raw.dim, 0, 80, 18);
+  if (raw.edge !== undefined) out.edge = oneOf(raw.edge, EDGE_STYLES, 'specular');
+  if (raw.wallpaper !== undefined) out.wallpaper = sanitizeWallpaper(raw.wallpaper);
+  if (isObj(raw.tweaks)) {
+    const t = validateTweaks(raw.tweaks);
+    out.tweaks = Object.fromEntries(Object.keys(raw.tweaks).filter((k) => k in t).map((k) => [k, t[k]]));
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+function validatePerApp(raw) {
+  const src = isObj(raw) ? raw : {};
+  const out = {};
+  for (const id of PLATFORM_IDS) {
+    const e = src[id];
+    if (!isObj(e)) continue;
+    const entry = { enabled: asBoolean(e.enabled, true) };
+    if (typeof e.themeId === 'string' && THEME_IDS.includes(e.themeId)) entry.themeId = e.themeId;
+    const ov = validateOverrides(e.overrides);
+    if (ov) entry.overrides = ov;
+    out[id] = entry;
+  }
+  return out;
+}
+
+/** True for a v1 (schema version 2 or older) config object. */
+export function isLegacyConfig(raw) {
+  return isObj(raw) && (Number(raw.version) || 0) < CONFIG_VERSION && (isObj(raw.theme) || isObj(raw.wallpaper));
+}
+
+/** Maps a v1 config onto the v2 shape, keeping what has a clear equivalent. */
+export function migrateLegacyConfig(raw) {
+  const theme = isObj(raw.theme) ? raw.theme : {};
+  const wp = isObj(raw.wallpaper) ? raw.wallpaper : {};
+  const out = { version: CONFIG_VERSION };
+  out.enabled = asBoolean(theme.enabled, true);
+  out.themeId = LEGACY_PRESET_MAP[theme.preset] || DEFAULT_CONFIG.themeId;
+  if (theme.glassBlur !== undefined) out.blur = clampNumber(theme.glassBlur, 0, 36, DEFAULT_CONFIG.blur);
+  if (theme.surfaceOpacity !== undefined) out.glass = clampNumber(Number(theme.surfaceOpacity) * 100, 0, 95, DEFAULT_CONFIG.glass);
+  if (wp.dim !== undefined) out.dim = clampNumber(Number(wp.dim) * 100, 0, 80, DEFAULT_CONFIG.dim);
+  const activeId = typeof wp.activeId === 'string' ? wp.activeId : '';
+  if (wp.enabled !== false && activeId) {
+    out.wallpaper = activeId === '__desktop__' ? 'desktop' : sanitizeWallpaper(`vault:${activeId}`);
+  }
+  const tweaks = {};
+  if (HEX_COLOR_RE.test(String(theme.accentColor || ''))) tweaks.accent = theme.accentColor;
+  if (theme.fontSize !== undefined) tweaks.fontSize = theme.fontSize;
+  if (theme.chatMaxWidth === 'full') tweaks.chatWidth = 'full';
+  out.tweaks = tweaks;
+  if (isObj(raw.platforms)) {
+    out.perApp = {};
+    for (const [id, on] of Object.entries(raw.platforms)) {
+      if (on === false) out.perApp[id] = { enabled: false };
+    }
+  }
+  const ui = isObj(raw.ui) ? raw.ui : {};
+  out.settings = {
+    startWithWindows: asBoolean(ui.launchOnStartup, DEFAULT_SETTINGS.startWithWindows),
+    keepRunning: !asBoolean(ui.closeDaemonOnExit, false),
+  };
+  if (isObj(raw.wallpaperEngine)) {
+    out.settings.weAutoDiscover = asBoolean(raw.wallpaperEngine.autoDiscover, true);
+    out.settings.watchWorkshop = asBoolean(raw.wallpaperEngine.watchWorkshop, true);
+    out.settings.weCustomPaths = raw.wallpaperEngine.customPaths;
+  }
+  return out;
+}
+
+/** Validates and normalizes any config object against the Livery v2 schema. */
+export function validateConfig(raw) {
+  let src = isObj(raw) ? raw : {};
+  if (isLegacyConfig(src)) src = migrateLegacyConfig(src);
+  const d = DEFAULT_CONFIG;
+  return {
+    version: CONFIG_VERSION,
+    enabled: asBoolean(src.enabled, d.enabled),
+    themeId: THEME_IDS.includes(src.themeId) ? src.themeId : LEGACY_PRESET_MAP[src.themeId] || d.themeId,
+    glass: clampNumber(src.glass, 0, 95, d.glass),
+    blur: clampNumber(src.blur, 0, 36, d.blur),
+    dim: clampNumber(src.dim, 0, 80, d.dim),
+    edge: oneOf(src.edge, EDGE_STYLES, d.edge),
+    wallpaper: sanitizeWallpaper(src.wallpaper, d.wallpaper),
+    tweaks: validateTweaks(src.tweaks),
+    perApp: validatePerApp(src.perApp),
+    smart: asBoolean(src.smart, d.smart),
+    motion: asBoolean(src.motion, d.motion),
+    orb: asBoolean(src.orb, d.orb),
+    settings: validateSettings(src.settings),
+  };
+}
+
+/** Deep-merges a partial patch onto a validated config. `perApp` entries merge per app. */
 export function mergeConfigPatch(current, patch) {
   const base = validateConfig(current);
-  const p = patch && typeof patch === 'object' && !Array.isArray(patch) ? patch : {};
+  const p = isObj(patch) ? patch : {};
+  const perApp = { ...base.perApp };
+  if (isObj(p.perApp)) {
+    for (const [id, entry] of Object.entries(p.perApp)) {
+      if (entry === null) {
+        delete perApp[id];
+        continue;
+      }
+      if (!isObj(entry)) continue;
+      const prev = perApp[id] || { enabled: true };
+      const next = { ...prev, ...entry };
+      if (entry.themeId === null) delete next.themeId;
+      if (entry.overrides === null) delete next.overrides;
+      else if (isObj(entry.overrides)) next.overrides = { ...(prev.overrides || {}), ...entry.overrides };
+      perApp[id] = next;
+    }
+  }
   return validateConfig({
-    version: 2,
-    ui: { ...base.ui, ...(p.ui && typeof p.ui === 'object' ? p.ui : {}) },
-    theme: { ...base.theme, ...(p.theme && typeof p.theme === 'object' ? p.theme : {}) },
-    searchBar: { ...base.searchBar, ...(p.searchBar && typeof p.searchBar === 'object' ? p.searchBar : {}) },
-    wallpaper: { ...base.wallpaper, ...(p.wallpaper && typeof p.wallpaper === 'object' ? p.wallpaper : {}) },
-    platforms: { ...base.platforms, ...(p.platforms && typeof p.platforms === 'object' ? p.platforms : {}) },
-    wallpaperEngine: {
-      ...base.wallpaperEngine,
-      ...(p.wallpaperEngine && typeof p.wallpaperEngine === 'object' ? p.wallpaperEngine : {}),
-    },
-    composer: {
-      ...base.composer,
-      ...(p.composer && typeof p.composer === 'object' ? p.composer : {}),
-    },
+    ...base,
+    ...p,
+    tweaks: { ...base.tweaks, ...(isObj(p.tweaks) ? p.tweaks : {}) },
+    settings: { ...base.settings, ...(isObj(p.settings) ? p.settings : {}) },
+    perApp,
   });
+}
+
+/** Applying a theme resets glass, blur and its effect tweaks, the same as Studio does. */
+export function themeDefaultsPatch(themeId) {
+  const t = THEMES.find((x) => x.id === themeId);
+  if (!t) return {};
+  const fx = t.effects || [];
+  return {
+    themeId: t.id,
+    glass: Math.round(t.alpha * 100),
+    blur: t.blur,
+    tweaks: { scanlines: fx.includes('scanlines'), grain: fx.includes('grain'), glow: fx.includes('glow') },
+  };
+}
+
+/** Resolves the effective look for one app: global config plus its per-app theme and overrides. */
+export function resolveAppLook(config, platformId) {
+  const entry = config.perApp?.[platformId];
+  const look = {
+    themeId: config.themeId,
+    glass: config.glass,
+    blur: config.blur,
+    dim: config.dim,
+    edge: config.edge,
+    wallpaper: config.wallpaper,
+    tweaks: { ...config.tweaks },
+  };
+  if (entry?.themeId && entry.themeId !== config.themeId) {
+    const t = THEMES.find((x) => x.id === entry.themeId);
+    if (t) {
+      look.themeId = t.id;
+      look.glass = Math.round(t.alpha * 100);
+      look.blur = t.blur;
+    }
+  }
+  const ov = entry?.overrides;
+  if (ov) {
+    for (const k of ['glass', 'blur', 'dim', 'edge', 'wallpaper']) if (ov[k] !== undefined) look[k] = ov[k];
+    if (ov.tweaks) Object.assign(look.tweaks, ov.tweaks);
+  }
+  return look;
+}
+
+export function isAppEnabled(config, platformId) {
+  return config.enabled !== false && config.perApp?.[platformId]?.enabled !== false;
 }

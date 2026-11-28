@@ -32,7 +32,9 @@ export function findFfmpegPath(options = {}) {
   }
 
   let found = '';
-  if (process.platform === 'win32') {
+  if (env.LIVERY_FFMPEG && fs.existsSync(env.LIVERY_FFMPEG)) {
+    found = env.LIVERY_FFMPEG;
+  } else if (process.platform === 'win32') {
     const localApp = env.LOCALAPPDATA || '';
     const wingetCandidate = localApp ? path.join(localApp, 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe') : '';
     if (wingetCandidate && fs.existsSync(wingetCandidate)) {

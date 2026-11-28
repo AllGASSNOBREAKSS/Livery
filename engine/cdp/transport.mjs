@@ -8,7 +8,10 @@ export const ALLOWED_CDP_METHODS = new Set([
   'Page.addScriptToEvaluateOnNewDocument',
   'Page.removeScriptToEvaluateOnNewDocument',
   'Page.enable',
+  'Page.captureScreenshot',
   'Runtime.evaluate',
+  'Runtime.addBinding',
+  'Runtime.removeBinding',
   'Target.setDiscoverTargets',
 ]);
 
@@ -694,7 +697,9 @@ export async function watchCdpTargets(port, onEvent, options = {}) {
     if (method === 'Target.targetDestroyed') {
       const targetId = params?.targetId ? String(params.targetId) : '';
       if (!targetId) return;
-      knownPageIds.delete(targetId);
+      if (knownPageIds.delete(targetId)) {
+        emit({ kind: 'page-destroyed', event: method, initial: false, targetId });
+      }
       if (knownSwarmUrls.delete(targetId)) {
         emit({ kind: 'swarm-destroyed', event: method, initial: !ready, targetId });
       }
