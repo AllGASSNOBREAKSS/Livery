@@ -84,12 +84,16 @@ html[data-prismdeck="on"][data-prism-platform="cursor"] {
 html[data-prismdeck="on"][data-prism-platform="chatgpt"],
 html[data-prismdeck="on"][data-prism-platform="codex"] {
   --color-background-surface-primary: transparent !important;
+  --color-background-surface-secondary: color-mix(in srgb, var(--card) 30%, transparent) !important;
+  --main-surface-primary: transparent !important;
+  --sidebar-surface-primary: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
   & body,
   & #__next,
   & #root,
   & main,
   & .bg-surface,
   & [class*="bg-surface"],
+  & [class*="app-shell-main"],
   & [class*="bg-token-main-surface-primary"],
   & [class*="bg-token-bg-primary"] {
     background: transparent !important;
@@ -118,6 +122,10 @@ html[data-prismdeck="on"][data-prism-platform="codex"] {
     ${searchBorderCss}
     border-radius: var(--prism-search-radius, 20px) !important;
   }
+  & [class*="bg-background-composer"] {
+    background: color-mix(in srgb, var(--card) var(--prism-search-alpha, 34%), transparent) !important;
+    border-color: var(--glass-border) !important;
+  }
   & #prompt-textarea,
   & #prompt-textarea p,
   & [data-testid="composer-background"] textarea,
@@ -135,6 +143,10 @@ html[data-prismdeck="on"][data-prism-platform="codex"] {
 
 /* === 3. Claude (claude.ai & Claude Desktop) === */
 html[data-prismdeck="on"][data-prism-platform="claude"] {
+  --bg-000: transparent !important;
+  --bg-100: transparent !important;
+  --bg-200: color-mix(in srgb, var(--card) var(--prism-surface-alpha, 40%), transparent) !important;
+  --bg-300: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
   &,
   & body,
   & #__next,
@@ -196,11 +208,20 @@ html[data-prismdeck="on"][data-prism-platform="kimi"] {
   }
   & aside,
   & nav,
-  & [class*="sidebar"],
-  & [class*="Sidebar"],
-  & [class*="sider"] {
+  & .sidebar,
+  & .next-sidebar,
+  & aside[class*="sidebar"],
+  & aside[class*="sider"] {
     background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
     ${glassBlurDecl}
+  }
+  & aside .sidebar-header,
+  & aside .sidebar-new-chat,
+  & aside .next-sidebar__body,
+  & aside [class*="next-sidebar__"] {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
   & .chat-input,
   & .chat-input-box,

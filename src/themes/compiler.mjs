@@ -137,11 +137,11 @@ html[data-prismdeck-wallpaper="on"]:not([data-prismdeck-browser-hole="1"]) #pris
   height: 130%;
   pointer-events: none;
   background:
-    radial-gradient(circle at 18% 22%, color-mix(in srgb, var(--prism-accent, #38BDF8) 38%, transparent) 0%, transparent 48%),
-    radial-gradient(circle at 82% 28%, rgba(168, 85, 247, 0.30) 0%, transparent 46%),
-    radial-gradient(circle at 52% 84%, rgba(244, 114, 182, 0.24) 0%, transparent 52%);
+    radial-gradient(circle at 18% 22%, color-mix(in srgb, var(--prism-accent, #38BDF8) 42%, transparent) 0%, transparent 48%),
+    radial-gradient(circle at 82% 28%, color-mix(in srgb, var(--primary, #A855F7) 30%, rgba(168, 85, 247, 0.28)) 0%, transparent 46%),
+    radial-gradient(circle at 52% 84%, color-mix(in srgb, var(--link, #F472B6) 24%, transparent) 0%, transparent 52%);
   filter: blur(46px);
-  opacity: ${wallpaper.ambientAura ? '0.88' : '0'};
+  opacity: ${wallpaper.ambientAura ? '0.9' : '0'};
   animation: prismdeck-aurora-drift 18s ease-in-out infinite;
 }
 
@@ -176,8 +176,8 @@ html[data-prismdeck-wallpaper="on"]:not([data-prismdeck-browser-hole="1"]) #pris
   pointer-events: none;
   background:
     radial-gradient(ellipse at center, transparent 42%, rgba(2, 6, 16, var(--prism-wp-vignette, 0.26)) 100%),
-    linear-gradient(180deg, rgba(16, 20, 30, var(--prism-wp-matte, 0.18)) 0%, rgba(10, 14, 24, var(--prism-wp-matte, 0.18)) 100%),
-    rgba(6, 9, 16, var(--prism-wp-dim, 0.22));
+    linear-gradient(180deg, color-mix(in srgb, var(--background, #070B14) calc(var(--prism-wp-matte, 0.18) * 100%), transparent) 0%, color-mix(in srgb, var(--sidebar, #0B101C) calc(var(--prism-wp-matte, 0.18) * 100%), transparent) 100%),
+    color-mix(in srgb, var(--background, #060910) calc(var(--prism-wp-dim, 0.22) * 100%), transparent);
 }
 
 html[data-prism-host-theme="light"] #prismdeck-wallpaper-root .prismdeck-wp-scrim {
@@ -247,6 +247,23 @@ html[data-prismdeck="on"][data-prismdeck-wallpaper="on"] {
 html[data-prismdeck="on"][data-prismdeck-wallpaper="on"] > body {
   background: transparent !important;
   background-color: transparent !important;
+  color: var(--foreground, inherit);
+}
+
+/* Preset-themed accent & subtle frosted scrollbars across all dashboards */
+html[data-prismdeck="on"] ::selection {
+  background: color-mix(in srgb, var(--prism-accent, #38BDF8) 36%, transparent);
+}
+html[data-prismdeck="on"] ::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+html[data-prismdeck="on"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+html[data-prismdeck="on"] ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--prism-accent, #38BDF8) 34%, rgba(148, 163, 184, 0.25));
+  border-radius: 999px;
 }
 
 /* Keep xterm terminals crisp & GPU-isolated */

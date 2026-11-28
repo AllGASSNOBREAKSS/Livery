@@ -429,6 +429,8 @@ namespace PrismDeckStudio {
     private string _resolvedUserAgent = "";
     private bool _darkBgVerified = false;
     private string _navigatedSource = "";
+    private NotifyIcon _trayIcon;
+    private bool _forceExit = false;
 
     public int SelfTestExitCode { get; private set; }
 
@@ -471,6 +473,7 @@ namespace PrismDeckStudio {
         NativeWin32.ApplyTitlebarTheme(Handle, !_isLightTheme);
         if (!_opts.SelfTest) {
           WritePidFile();
+          InitializeTrayIcon();
           try {
             NativeWin32.ShowWindow(Handle, 9);
             TopMost = true;
@@ -482,12 +485,21 @@ namespace PrismDeckStudio {
         }
         InitializeWebView2();
       };
-      FormClosing += delegate {
+      FormClosing += delegate(object sender, FormClosingEventArgs e) {
+        if (!_opts.SelfTest && !_forceExit && e.CloseReason == CloseReason.UserClosing && !ShouldCloseDaemonOnExit()) {
+          e.Cancel = true;
+          PersistWindowState();
+          HideToTray();
+          return;
+        }
         try { NativeWin32.RemoveProp(Handle, NativeWin32.WINDOW_PROP_NAME); } catch { }
         if (!_opts.SelfTest) {
           PersistWindowState();
           RemovePidFile();
-          MaybeShutdownDaemonOnClose();
+          DisposeTrayIcon();
+          if (_forceExit || ShouldCloseDaemonOnExit()) {
+            ShutdownDaemonNow();
+          }
         }
         try { if (_controller != null) { _controller.Close(); _controller = null; } } catch { }
       };
@@ -500,9 +512,9 @@ namespace PrismDeckStudio {
       }
     }
 
-    private void MaybeShutdownDaemonOnClose() {
+    private bool ShouldCloseDaemonOnExit() {
       try {
-        bool shouldClose = true;
+        bool shouldClose = false;
         if (!string.IsNullOrEmpty(_opts.DataDir)) {
           string cfgPath = Path.Combine(_opts.DataDir, "config.json");
           if (File.Exists(cfgPath)) {
@@ -511,7 +523,12 @@ namespace PrismDeckStudio {
             if (m.Success) shouldClose = string.Equals(m.Groups[1].Value, "true", StringComparison.OrdinalIgnoreCase);
           }
         }
-        if (!shouldClose) return;
+        return shouldClose;
+      } catch { return false; }
+    }
+
+    private void ShutdownDaemonNow() {
+      try {
         string url = string.Format(CultureInfo.InvariantCulture, "http://127.0.0.1:{0}/api/daemon/shutdown", _baseUri.Port);
         HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
         req.Method = "POST";
@@ -523,6 +540,85 @@ namespace PrismDeckStudio {
         using (Stream s = req.GetRequestStream()) s.Write(payload, 0, payload.Length);
         using (HttpWebResponse res = (HttpWebResponse)req.GetResponse()) { }
       } catch { }
+    }
+
+    private void InitializeTrayIcon() {
+      if (_trayIcon != null || _opts.SelfTest) return;
+      try {
+        ContextMenuStrip menu = new ContextMenuStrip();
+        ToolStripMenuItem openItem = new ToolStripMenuItem("Open PrismDeck Studio");
+        openItem.Click += delegate { RestoreFromTray(); };
+        ToolStripMenuItem syncItem = new ToolStripMenuItem("Sync All AI Dashboards");
+        syncItem.Click += delegate { TriggerDaemonSyncAsync(); };
+        ToolStripMenuItem quitItem = new ToolStripMenuItem("Quit PrismDeck Completely");
+        quitItem.Click += delegate { _forceExit = true; Close(); };
+        menu.Items.Add(openItem);
+        menu.Items.Add(syncItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(quitItem);
+
+        _trayIcon = new NotifyIcon();
+        _trayIcon.Text = "PrismDeck — Background AI Glass Engine";
+        try {
+          if (Icon != null) _trayIcon.Icon = Icon;
+          else _trayIcon.Icon = SystemIcons.Application;
+        } catch { _trayIcon.Icon = SystemIcons.Application; }
+        _trayIcon.ContextMenuStrip = menu;
+        _trayIcon.DoubleClick += delegate { RestoreFromTray(); };
+        _trayIcon.Visible = true;
+      } catch { }
+    }
+
+    private void DisposeTrayIcon() {
+      try {
+        if (_trayIcon != null) {
+          _trayIcon.Visible = false;
+          _trayIcon.Dispose();
+          _trayIcon = null;
+        }
+      } catch { }
+    }
+
+    private void HideToTray() {
+      try {
+        ShowInTaskbar = false;
+        Hide();
+        if (_trayIcon != null) {
+          _trayIcon.ShowBalloonTip(1800, "PrismDeck Running in Background", "Click the tray icon anytime to reopen PrismDeck Studio.", ToolTipIcon.Info);
+        }
+      } catch { }
+    }
+
+    private void RestoreFromTray() {
+      try {
+        ShowInTaskbar = true;
+        if (!Visible) Show();
+        if (WindowState == FormWindowState.Minimized || NativeWin32.IsIconic(Handle)) {
+          NativeWin32.ShowWindow(Handle, NativeWin32.SW_RESTORE);
+          WindowState = FormWindowState.Normal;
+        }
+        NativeWin32.ShowWindow(Handle, 9);
+        TopMost = true;
+        TopMost = false;
+        NativeWin32.BringWindowToTop(Handle);
+        NativeWin32.SetForegroundWindow(Handle);
+        Activate();
+      } catch { }
+    }
+
+    private void TriggerDaemonSyncAsync() {
+      ThreadPool.QueueUserWorkItem(delegate {
+        try {
+          string url = string.Format(CultureInfo.InvariantCulture, "http://127.0.0.1:{0}/api/cdp/sync", _baseUri.Port);
+          HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+          req.Method = "POST";
+          req.ContentType = "application/json";
+          req.Timeout = 1200;
+          req.Proxy = null;
+          req.ContentLength = 0;
+          using (HttpWebResponse res = (HttpWebResponse)req.GetResponse()) { }
+        } catch { }
+      });
     }
 
     protected override void OnHandleCreated(EventArgs e) {
@@ -541,16 +637,7 @@ namespace PrismDeckStudio {
 
     protected override void WndProc(ref Message m) {
       if (_focusMessageId != 0 && (uint)m.Msg == _focusMessageId) {
-        if (WindowState == FormWindowState.Minimized || NativeWin32.IsIconic(Handle)) {
-          NativeWin32.ShowWindow(Handle, NativeWin32.SW_RESTORE);
-          WindowState = FormWindowState.Normal;
-        }
-        NativeWin32.ShowWindow(Handle, 9);
-        TopMost = true;
-        TopMost = false;
-        NativeWin32.BringWindowToTop(Handle);
-        NativeWin32.SetForegroundWindow(Handle);
-        Activate();
+        RestoreFromTray();
         m.Result = new IntPtr(1);
         return;
       }

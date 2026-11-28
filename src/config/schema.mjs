@@ -33,7 +33,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     showQuickLauncher: true,
     studioPort: 19430,
     launchOnStartup: false,
-    closeDaemonOnExit: true,
+    closeDaemonOnExit: false,
   },
   theme: {
     enabled: true,

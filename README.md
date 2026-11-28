@@ -19,16 +19,18 @@
 
 ---
 
+> **Developer & AI Agent Handoff:** Read [HANDOFF.md](HANDOFF.md) before modifying code in this repository, and update `HANDOFF.md` (*Session Log*, *Current Verified State*, *Next Priorities*) on **every session** working in this repo.
+
 ## Supported AI Platforms
 
-PrismDeck enhances **desktop AI apps** (via Chromium DevTools Protocol / WebView2 debug ports without modifying binaries or `app.asar`) and **web AI dashboards** (via the bundled **PrismDeck Companion** MV3 browser extension):
+PrismDeck enhances **desktop AI apps** (via Chromium DevTools Protocol / WebView2 debug ports without modifying binaries or `app.asar`), **Chromium Glass Windows** (`--app` + CDP for web-first or fuse-locked platforms), and **web AI dashboards** (via the bundled **PrismDeck Companion** MV3 browser extension):
 
 | Platform | Desktop Support | Web Dashboard Support | Search &amp; Prompt Bar Enhancement |
 | --- | --- | --- | --- |
 | **Antigravity &amp; Antigravity IDE** | `electron-cdp` (`DevToolsActivePort` + Swarm iframe) | — | `.surface-composer-card`, `[data-testid="agent-input-box"]` |
-| **Claude** | `electron-cdp` (`claude-desktop.exe` / MSIX) | `claude.ai` | `.ProseMirror`, `fieldset`, `[data-testid="chat-input-ssr"]` |
-| **OpenAI ChatGPT &amp; Codex** | `electron-cdp` (`ChatGPT.exe`, `Codex.exe`) | `chatgpt.com`, `chat.openai.com` | `#prompt-textarea`, `[data-testid="composer-background"]` |
-| **Kimi** | `electron-cdp` (`Kimi.exe`) | `kimi.com`, `kimi.moonshot.cn` | `[class*="chat-input"]`, `[class*="search-bar"]` |
+| **Claude** | Glass Window (`claude.ai`) + preserves native `Claude.exe` | `claude.ai` | `.ProseMirror`, `fieldset`, `[data-testid="chat-input-ssr"]` |
+| **OpenAI ChatGPT &amp; Codex** | `electron-cdp` (`ChatGPT.exe` / `Codex.exe` on `:9333`) | `chatgpt.com`, `chat.openai.com` | `[class*="ComposerLayoutBody"]`, `#prompt-textarea`, `[data-testid="composer-background"]` |
+| **Kimi** | Glass Window (`kimi.com`) + `Kimi.exe` | `kimi.com`, `kimi.moonshot.cn` | `.chat-input`, `[class*="input-box"]`, `[class*="search-bar"]` |
 | **Ollama &amp; Open WebUI** | `webview2-cdp` (`ollama app.exe` via `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`) | `localhost:3000`, `localhost:8080` | `#chat-textarea`, `#chat-input-container`, `input[type="search"]` |
 | **OpenCode** | `electron-cdp` (`OpenCode.exe`) | `localhost:4096` | `[data-component="prompt"]`, `[data-slot="prompt"]` |
 | **DeepSeek** | `electron-cdp` (`DeepSeek Harness.exe`) | `chat.deepseek.com` | `#chat-input`, `[class*="ds-chat-input"]` |

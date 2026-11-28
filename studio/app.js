@@ -728,7 +728,7 @@ function renderLifecycleTab(body) {
           }),
         ]),
         el('label', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, [
-          el('span', { textContent: 'Close background daemon automatically when closing PrismDeck Desktop App' }),
+          el('span', { textContent: 'Close background daemon on window exit (uncheck to keep PrismDeck running in Windows Background & System Tray)' }),
           el('input', {
             type: 'checkbox',
             checked: ui.closeDaemonOnExit ? 'checked' : null,
