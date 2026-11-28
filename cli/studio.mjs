@@ -12,6 +12,13 @@ if (args.includes('--shutdown')) {
   process.exit(res.ok ? 0 : 1);
 }
 
+process.on('uncaughtException', (err) => {
+  console.error('[PrismDeck Studio] Non-fatal uncaughtException:', err?.message || err);
+});
+process.on('unhandledRejection', (err) => {
+  console.error('[PrismDeck Studio] Non-fatal unhandledRejection:', err?.message || err);
+});
+
 const daemon = await startPrismDaemon({ port });
 console.log(`[PrismDeck Studio] Active at ${daemon.listenInfo.url}`);
 if (args.includes('--open')) {

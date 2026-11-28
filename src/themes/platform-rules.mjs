@@ -8,6 +8,24 @@ export function buildPlatformCssRules({ glassBlurDecl, searchBarGlassDecl, searc
 html[data-prismdeck="on"][data-prism-platform="antigravity"],
 html[data-prismdeck="on"][data-prism-platform="antigravity-ide"],
 html[data-prismdeck="on"][data-prism-platform="cursor"] {
+  --vscode-editor-background: transparent !important;
+  --vscode-editorGutter-background: transparent !important;
+  --vscode-sideBar-background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
+  --vscode-activityBar-background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
+  --vscode-titleBar-activeBackground: color-mix(in srgb, var(--sidebar) 52%, transparent) !important;
+  --vscode-statusBar-background: color-mix(in srgb, var(--sidebar) 44%, transparent) !important;
+  --vscode-panel-background: color-mix(in srgb, var(--card) var(--prism-surface-alpha, 40%), transparent) !important;
+  --vscode-editorGroupHeader-tabsBackground: transparent !important;
+  --vscode-tab-inactiveBackground: transparent !important;
+  --vscode-tab-activeBackground: color-mix(in srgb, var(--card) 42%, transparent) !important;
+  & .monaco-workbench,
+  & .monaco-workbench .part,
+  & .monaco-workbench .part.editor,
+  & .monaco-workbench .part.editor > .content,
+  & .monaco-workbench .editor-container,
+  & .monaco-workbench .monaco-editor,
+  & .monaco-workbench .monaco-editor-background,
+  & .monaco-workbench .monaco-editor .margin,
   & .agy-shell,
   & .agy-inset-shell,
   & .agy-sheet,
@@ -16,6 +34,20 @@ html[data-prismdeck="on"][data-prism-platform="cursor"] {
   & [data-testid="conversation-view"],
   & [data-ag-atelier-composer-dock="1"] {
     background: transparent !important;
+    background-color: transparent !important;
+  }
+  & .monaco-workbench .part.sidebar,
+  & .monaco-workbench .part.activitybar,
+  & .monaco-workbench .part.titlebar,
+  & .monaco-workbench .part.statusbar,
+  & .monaco-workbench .part.panel {
+    background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
+    ${glassBlurDecl}
+  }
+  & .quick-input-widget {
+    ${searchBarGlassDecl}
+    ${searchBorderCss}
+    border-radius: var(--prism-search-radius, 20px) !important;
   }
   & [data-testid="conversation-view"]::before,
   & [data-testid="conversation-view"]::after,
