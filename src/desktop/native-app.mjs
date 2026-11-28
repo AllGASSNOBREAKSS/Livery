@@ -676,7 +676,7 @@ namespace PrismDeckStudio {
     internal void OnNewWindowRequested(ICoreWebView2NewWindowRequestedEventArgs args) {
       if (args == null) return;
       string uri; args.get_Uri(out uri); args.put_Handled(1);
-      if (IsInternalUri(uri)) _webview?.Navigate(uri);
+      if (IsInternalUri(uri)) { if (_webview != null) _webview.Navigate(uri); }
       else try { Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true }); } catch { }
     }
 
@@ -691,8 +691,8 @@ namespace PrismDeckStudio {
 
     internal void OnNavigationCompleted(ICoreWebView2NavigationCompletedEventArgs args) {
       if (!_opts.SelfTest || _selfTestCompleted) return;
-      int ok = 0; args?.get_IsSuccess(out ok);
-      string src = ""; _webview?.get_Source(out src); _navigatedSource = src ?? "";
+      int ok = 0; if (args != null) args.get_IsSuccess(out ok);
+      string src = ""; if (_webview != null) _webview.get_Source(out src); _navigatedSource = src ?? "";
       FinishSelfTest(ok != 0, ok != 0 ? "ok" : "nav-failed");
     }
 
@@ -733,7 +733,7 @@ namespace PrismDeckStudio {
       if (_selfTestCompleted) return;
       _selfTestCompleted = true;
       SelfTestExitCode = ok ? 0 : 2;
-      _selfTestTimer?.Stop();
+      if (_selfTestTimer != null) _selfTestTimer.Stop();
       if (!string.IsNullOrEmpty(_opts.SelfTestOut)) {
         try {
           File.WriteAllText(_opts.SelfTestOut, string.Format(CultureInfo.InvariantCulture, "{{\\"ok\\":{0},\\"reason\\":\\"{1}\\",\\"darkBgVerified\\":{2}}}\\n", ok ? "true" : "false", reason, _darkBgVerified ? "true" : "false"), new UTF8Encoding(false));

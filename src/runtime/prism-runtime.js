@@ -531,6 +531,40 @@
       drawerEl.appendChild(
         el('div', { className: 'pd-row' }, [
           el('div', { className: 'pd-row-head' }, [
+            el('span', { textContent: 'Backdrop Brightness' }),
+            el('span', { textContent: `${Math.round((wp.brightness ?? 0.96) * 100)}%` }),
+          ]),
+          el('input', {
+            type: 'range',
+            className: 'pd-slider',
+            min: '0.25',
+            max: '1.4',
+            step: '0.02',
+            value: String(wp.brightness ?? 0.96),
+            onInput: (e) => patchStudioConfig({ wallpaper: { brightness: Number(e.target.value) } }),
+          }),
+        ])
+      );
+      drawerEl.appendChild(
+        el('div', { className: 'pd-row' }, [
+          el('div', { className: 'pd-row-head' }, [
+            el('span', { textContent: 'Matte Overlay' }),
+            el('span', { textContent: `${Math.round((wp.matte ?? 0.18) * 100)}%` }),
+          ]),
+          el('input', {
+            type: 'range',
+            className: 'pd-slider',
+            min: '0',
+            max: '0.85',
+            step: '0.02',
+            value: String(wp.matte ?? 0.18),
+            onInput: (e) => patchStudioConfig({ wallpaper: { matte: Number(e.target.value) } }),
+          }),
+        ])
+      );
+      drawerEl.appendChild(
+        el('div', { className: 'pd-row' }, [
+          el('div', { className: 'pd-row-head' }, [
             el('span', { textContent: 'Backdrop Dim Scrim' }),
             el('span', { textContent: `${Math.round(wp.dim * 100)}%` }),
           ]),

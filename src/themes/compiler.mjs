@@ -75,8 +75,11 @@ export function compileThemeCss(rawConfig, customCss = '') {
   const parts = [];
 
   const wpBlurPx = Number(wallpaper.blur) || 0;
+  const wpBrightness = wallpaper.brightness ?? 0.96;
+  const wpMatte = wallpaper.matte ?? 0.18;
   const wpFilter = [
     wpBlurPx > 0 ? `blur(${wpBlurPx}px)` : '',
+    wpBrightness !== 1 ? `brightness(${wpBrightness})` : '',
     wallpaper.saturation !== 1 ? `saturate(${wallpaper.saturation})` : '',
   ]
     .filter(Boolean)
@@ -92,6 +95,8 @@ html {
   --prism-wp-opacity: ${wallpaper.opacity};
   --prism-wp-blur: ${wpBlurPx}px;
   --prism-wp-dim: ${wallpaper.dim};
+  --prism-wp-brightness: ${wpBrightness};
+  --prism-wp-matte: ${wpMatte};
   --prism-wp-vignette: ${wallpaper.vignette};
   --prism-wp-fit: ${wallpaper.fit};
   --prism-search-alpha: ${Math.round(searchBar.opacity * 100)}%;
@@ -171,6 +176,7 @@ html[data-prismdeck-wallpaper="on"]:not([data-prismdeck-browser-hole="1"]) #pris
   pointer-events: none;
   background:
     radial-gradient(ellipse at center, transparent 42%, rgba(2, 6, 16, var(--prism-wp-vignette, 0.26)) 100%),
+    linear-gradient(180deg, rgba(16, 20, 30, var(--prism-wp-matte, 0.18)) 0%, rgba(10, 14, 24, var(--prism-wp-matte, 0.18)) 100%),
     rgba(6, 9, 16, var(--prism-wp-dim, 0.22));
 }
 

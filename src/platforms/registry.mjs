@@ -69,6 +69,9 @@ export function buildPlatformDefinitions(env = process.env) {
         path.join(localAppData, 'AnthropicClaude', 'claude.exe'),
         path.join(localAppData, 'Programs', 'Claude', 'claude.exe'),
       ],
+      exeGlobs: [
+        path.join(programFiles, 'WindowsApps', 'Claude_*', 'app', 'claude.exe'),
+      ],
       msixGlobs: [path.join(localAppData, 'Packages', 'Claude_*', 'LocalCache', 'Roaming', 'Claude', 'DevToolsActivePort')],
       activePortFiles: [
         path.join(appData, 'Claude', 'DevToolsActivePort'),
@@ -89,6 +92,10 @@ export function buildPlatformDefinitions(env = process.env) {
       processNames: ['Codex.exe', 'codex.exe'],
       exeCandidates: [
         path.join(localAppData, 'Programs', 'OpenAI', 'Codex', 'Codex.exe'),
+        path.join(winAppsAlias, 'chatgpt-desktop.exe'),
+      ],
+      exeGlobs: [
+        path.join(programFiles, 'WindowsApps', 'OpenAI.Codex_*', 'app', 'Codex.exe'),
       ],
       msixGlobs: [path.join(localAppData, 'Packages', 'OpenAI.Codex_*', 'LocalCache', 'Roaming', 'Codex', 'DevToolsActivePort')],
       activePortFiles: [
@@ -111,6 +118,10 @@ export function buildPlatformDefinitions(env = process.env) {
       exeCandidates: [
         path.join(winAppsAlias, 'chatgpt-desktop.exe'),
         path.join(localAppData, 'Programs', 'ChatGPT', 'ChatGPT.exe'),
+      ],
+      exeGlobs: [
+        path.join(programFiles, 'WindowsApps', 'OpenAI.Codex_*', 'app', 'ChatGPT.exe'),
+        path.join(programFiles, 'WindowsApps', 'OpenAI.ChatGPT-Desktop_*', 'app', 'ChatGPT.exe'),
       ],
       msixGlobs: [
         path.join(localAppData, 'Packages', 'OpenAI.Codex_*', 'LocalCache', 'Roaming', 'Codex', 'DevToolsActivePort'),

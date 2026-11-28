@@ -624,8 +624,9 @@ export class PrismServer {
           maxBytes: MAX_MEDIA_UPLOAD_BODY,
         });
         const title = req.headers['x-title'] ? decodeURIComponent(String(req.headers['x-title'])) : validated.baseTitle;
-        const item = this.vault.installFromFile(tempFilePath, {
+        const item = this.vault.installFromUpload({
           filename: validated.filename,
+          filePath: tempFilePath,
           title,
           moveFile: true,
         });
@@ -653,8 +654,8 @@ export class PrismServer {
       if (req.method === 'POST' && pathname === '/api/wallpapers/install') {
         const body = await readJsonBody(req);
         let item;
-        if (body.sourcePath) {
-          item = this.vault.installFromWallpaperEngineItem(body);
+        if (body.sourcePath || body.folderPath) {
+          item = this.vault.installFromWallpaperEngine(body);
         } else {
           throw createHttpError(400, 'Missing sourcePath', 'INVALID_INPUT');
         }
@@ -708,7 +709,7 @@ export class PrismServer {
       if (req.method === 'POST' && wpConvMatch) {
         const body = await readJsonBody(req);
         const profile = resolveVideoProfile(body.profile || 'balanced-1080p30');
-        const updated = await this.vault.convertVideoToEco(wpConvMatch[1], { profile });
+        const updated = await this.vault.optimizeVideoForEco(wpConvMatch[1], { profile });
         invalidateProbeCacheForPath(path.join(this.vault.wallpapersDir, wpConvMatch[1], updated.mediaRel));
         this.warmActiveMediaCache();
         await this.syncCdpIfConfigured().catch(() => {});

@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { isEligibleSwarmTarget, isEligibleTarget } from '../src/cdp/transport.mjs';
+import { PLATFORM_DEFINITIONS, PLATFORM_IDS, identifyPlatformForTarget } from '../src/platforms/registry.mjs';
+
+test('platform registry covers all requested AI platforms', () => {
+  for (const id of ['antigravity', 'claude', 'codex', 'chatgpt', 'kimi', 'ollama', 'opencode', 'deepseek']) {
+    assert.ok(PLATFORM_IDS.includes(id), `Missing platform ${id}`);
+  }
+  assert.ok(PLATFORM_DEFINITIONS.length >= 13);
+});
+
+test('isEligibleTarget accepts desktop & web AI windows and rejects Studio and DevTools', () => {
+  assert.equal(
+    isEligibleTarget({ type: 'page', url: 'app://./index.html', title: 'Antigravity', webSocketDebuggerUrl: 'ws://127.0.0.1:9000/1' }),
+    true
+  );
+  assert.equal(
+    isEligibleTarget({ type: 'page', url: 'https://chatgpt.com/', title: 'ChatGPT', webSocketDebuggerUrl: 'ws://127.0.0.1:9000/2' }),
+    true
+  );
+  assert.equal(
+    isEligibleTarget({ type: 'page', url: 'http://127.0.0.1:19430/?desktop=1', title: 'PrismDeck', webSocketDebuggerUrl: 'ws://127.0.0.1:9000/3' }),
+    false
+  );
+  assert.equal(
+    isEligibleTarget({ type: 'page', url: 'devtools://devtools/bundled/inspector.html', title: 'DevTools', webSocketDebuggerUrl: 'ws://127.0.0.1:9000/4' }),
+    false
+  );
+  assert.equal(
+    isEligibleSwarmTarget({ type: 'iframe', url: 'plugin://swarm--swarm_board-1/index.html', webSocketDebuggerUrl: 'ws://127.0.0.1:9000/5' }),
+    true
+  );
+});
+
+test('identifyPlatformForTarget resolves platform accurately by URL, title, or portFile', () => {
+  assert.equal(identifyPlatformForTarget({ url: 'https://kimi.com/chat', title: 'Kimi' }), 'kimi');
+  assert.equal(identifyPlatformForTarget({ url: 'https://claude.ai/new', title: 'Claude' }), 'claude');
+  assert.equal(identifyPlatformForTarget({ url: 'app://./index.html', title: 'Codex' }), 'codex');
+  assert.equal(identifyPlatformForTarget({ url: 'http://localhost:3000/', title: 'Open WebUI' }), 'ollama');
+  assert.equal(identifyPlatformForTarget({ url: 'app://./index.html', title: 'App', portFile: 'C:\\Users\\x\\AppData\\Roaming\\ai.opencode.desktop\\DevToolsActivePort' }), 'opencode');
+});

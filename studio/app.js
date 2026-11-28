@@ -543,6 +543,30 @@ function renderWallpaperTab(body) {
         ]),
         el('div', {}, [
           makeSlider({
+            label: 'Wallpaper Brightness',
+            valueText: `${Math.round((wp.brightness ?? 0.96) * 100)}%`,
+            min: 0.25,
+            max: 1.4,
+            step: 0.02,
+            value: wp.brightness ?? 0.96,
+            onInput: (v, l) => {
+              l.textContent = `${Math.round(v * 100)}%`;
+              patchConfig({ wallpaper: { brightness: v } });
+            },
+          }),
+          makeSlider({
+            label: 'Matte Film Overlay',
+            valueText: `${Math.round((wp.matte ?? 0.18) * 100)}%`,
+            min: 0,
+            max: 0.85,
+            step: 0.02,
+            value: wp.matte ?? 0.18,
+            onInput: (v, l) => {
+              l.textContent = `${Math.round(v * 100)}%`;
+              patchConfig({ wallpaper: { matte: v } });
+            },
+          }),
+          makeSlider({
             label: 'Dim Scrim',
             valueText: `${Math.round(wp.dim * 100)}%`,
             min: 0,

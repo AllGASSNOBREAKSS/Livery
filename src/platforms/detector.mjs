@@ -54,6 +54,19 @@ export function resolvePlatformExecutable(platformDef) {
     } catch {
       // Ignore
     }
+    try {
+      if (cand && fs.lstatSync(cand)) return cand;
+    } catch {
+      // Ignore
+    }
+  }
+  for (const globPattern of platformDef.exeGlobs || []) {
+    try {
+      const hits = expandGlobSimple(globPattern);
+      if (hits.length > 0) return hits[hits.length - 1];
+    } catch {
+      // Ignore
+    }
   }
   return null;
 }
@@ -128,8 +141,10 @@ export async function detectAllPlatforms(options = {}) {
       state = 'cdp-ready';
     } else if (isRunning) {
       state = def.transport === 'browser-extension' ? 'browser-extension' : 'running-no-cdp';
-    } else if (exePath || def.category === 'web') {
-      state = def.category === 'web' && !exePath ? 'web-extension' : 'installed';
+    } else if (exePath) {
+      state = 'installed';
+    } else if (def.webDomains?.length > 0) {
+      state = 'web-extension';
     }
 
     return {
@@ -199,13 +214,21 @@ export async function launchPlatformWithCdp(platformId, options = {}) {
     spawnArgs = ['--remote-debugging-port=0'];
   }
 
-  const child = spawn(exePath, spawnArgs, {
-    cwd: path.dirname(exePath),
-    env: spawnEnv,
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: false,
-  });
+  const isWinAppsAlias = /\\Microsoft\\WindowsApps\\[^\\]+\.exe$/i.test(exePath);
+  const child = isWinAppsAlias
+    ? spawn('cmd.exe', ['/c', 'start', '', exePath, ...spawnArgs], {
+        env: spawnEnv,
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      })
+    : spawn(exePath, spawnArgs, {
+        cwd: path.dirname(exePath),
+        env: spawnEnv,
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+      });
   child.unref?.();
 
   return {
