@@ -173,6 +173,9 @@ if (isEntry || isSea || process.env.LIVERY_ENGINE_MAIN === '1') {
       process.once('SIGINT', () => quit(true));
       process.once('SIGTERM', () => quit(true));
       if (process.env.LIVERY_PARENT_PID) {
+        ctx.engine.on((type) => {
+          if (type === 'open-studio') process.stdout.write('LIVERY_OPEN_STUDIO\n');
+        });
         // Spawned by the shell: stdin closing means the shell is gone.
         process.stdin.on('end', () => quit(true));
         process.stdin.on('error', () => quit(true));

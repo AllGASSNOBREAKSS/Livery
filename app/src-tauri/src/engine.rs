@@ -142,6 +142,7 @@ impl Engine {
 
         // Wait for the ready line (max 20 s).
         let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let shell_app = app.clone();
         thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
             let mut line = String::new();
@@ -152,6 +153,8 @@ impl Engine {
                     Ok(_) => {
                         if line.starts_with("LIVERY_READY") {
                             let _ = tx.send(line.trim().to_string());
+                        } else if line.trim() == "LIVERY_OPEN_STUDIO" {
+                            crate::show_main(&shell_app);
                         }
                     }
                 }

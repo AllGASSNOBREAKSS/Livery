@@ -765,6 +765,7 @@ function exeMatches(platformId, exe) {
 
 function viaLabel(p, hosts) {
   const port = hosts[0]?.port;
+  if (p.blocksRemoteDebugFlag && !hosts.length) return 'Installed app · native theming unavailable';
   if (p.blocksRemoteDebugFlag || p.transport === 'web-and-electron') return p.webAppUrl ? `Glass window · ${p.webAppUrl.replace(/^https?:\/\//, '')}` : 'Glass window';
   if (p.transport === 'browser-extension') return 'Browser · Livery Companion';
   if (p.transport === 'webview2-cdp') return `WebView2 · ${port || p.defaultDebugPort || 9229}`;

@@ -46,11 +46,52 @@ fn engine(app: &AppHandle) -> SharedEngine {
 }
 
 pub fn show_main(app: &AppHandle) {
+    let app = app.clone();
+    // WebView2 creation must not block the Windows event loop or a synchronous IPC call.
+    std::thread::spawn(move || show_main_worker(&app));
+}
+
+fn show_main_worker(app: &AppHandle) {
+    if app.get_webview_window("main").is_none() {
+        if let Some(config) = app.config().app.windows.iter().find(|w| w.label == "main") {
+            if let Ok(builder) = tauri::WebviewWindowBuilder::from_config(app, config) {
+                if let Ok(w) = builder.visible(true).build() {
+                    #[cfg(windows)]
+                    { let _ = window_vibrancy::apply_mica(&w, Some(true)); }
+                }
+            }
+        }
+    }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
     }
+}
+
+fn hide_main(app: &AppHandle) {
+    use tauri_plugin_window_state::AppHandleExt;
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = app.save_window_state(tauri_plugin_window_state::StateFlags::SIZE | tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::MAXIMIZED);
+        let _ = w.hide();
+        // A hidden WebView retained hundreds of MB after visiting every Studio page. Release
+        // only the Studio renderer after a short grace period; tray and engine remain alive.
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(15));
+            if !w.is_visible().unwrap_or(true) { let _ = w.destroy(); }
+        });
+    }
+}
+
+fn close_main(app: &AppHandle) {
+    hide_main(app);
+    let a = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        let keep = engine(&a).call("GET", "/api/config", None, Duration::from_secs(2)).ok()
+            .and_then(|c| c.pointer("/settings/keepRunning").and_then(|v| v.as_bool())).unwrap_or(true);
+        if !keep { quit(&a); }
+    });
 }
 
 #[tauri::command]
@@ -65,9 +106,7 @@ fn show_window(app: AppHandle) {
 
 #[tauri::command]
 fn hide_window(app: AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.hide();
-    }
+    close_main(&app);
 }
 
 #[tauri::command]
@@ -121,14 +160,24 @@ fn perf_snapshot(app: AppHandle) -> serde_json::Value {
     let hosts = ["chatgpt", "codex", "claude", "kimi", "deepseek", "ollama app", "antigravity", "opencode", "msedge", "cursor", "hermes"];
     let mut out = serde_json::Map::new();
     let mut apps: std::collections::BTreeMap<String, (f32, u64)> = Default::default();
+    let mut studio_pids = std::collections::HashSet::from([me]);
+    loop {
+        let before = studio_pids.len();
+        for (pid, p) in sys.processes() {
+            if p.name().to_string_lossy().to_lowercase().starts_with("msedgewebview2")
+                && p.parent().map(|parent| studio_pids.contains(&parent.as_u32())).unwrap_or(false) {
+                studio_pids.insert(pid.as_u32());
+            }
+        }
+        if before == studio_pids.len() { break; }
+    }
     let (mut shell_cpu, mut shell_mem, mut eng_cpu, mut eng_mem) = (0f32, 0u64, 0f32, 0u64);
     for (pid, p) in sys.processes() {
         let name = p.name().to_string_lossy().to_lowercase();
         let pid = pid.as_u32();
         let cpu = p.cpu_usage() / cpus;
         let mem = p.memory();
-        let parent = p.parent().map(|x| x.as_u32()).unwrap_or(0);
-        if pid == me || (parent == me && name.starts_with("msedgewebview2")) {
+        if studio_pids.contains(&pid) {
             shell_cpu += cpu;
             shell_mem += mem;
         } else if pid == engine_pid {
@@ -391,6 +440,7 @@ pub fn run() {
                 }
             }
             watch_power(handle.clone());
+            if hidden { hide_main(&handle); }
             schedule_updates(handle.clone());
             log::info!("Livery {} started (hidden={hidden})", handle.package_info().version);
             Ok(())
@@ -399,7 +449,7 @@ pub fn run() {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 // Closing hides to the tray; the engine keeps apps themed.
                 api.prevent_close();
-                let _ = window.hide();
+                close_main(window.app_handle());
             }
         })
         .build(tauri::generate_context!())

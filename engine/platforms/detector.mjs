@@ -198,11 +198,16 @@ export async function launchPlatformWithCdp(platformId, options = {}) {
   }
   const exePath = resolvePlatformExecutable(def);
   if (def.blocksRemoteDebugFlag && options.webMode !== true) {
-    if (!exePath) return { ok: false, error: `${def.name} Desktop is not installed. Choose Open web Glass window explicitly to use the web app.` };
-    // Native Claude must never receive debugging switches, restart requests, or web redirects.
-    const child = spawn(exePath, [], { cwd: path.dirname(exePath), detached: true, stdio: 'ignore', windowsHide: true });
+    if (!exePath) return { ok: false, error: `${def.name} Desktop is not installed.${def.webAppUrl ? ' Choose Open web Glass window explicitly to use the web app.' : ''}` };
+    // These native builds reject debugging switches; never restart them or redirect to the web.
+    // MSIX aliases can start Electron in the background without activating its window.
+    // Let Windows activate the registered desktop app, as the Start-menu shortcut does.
+    const packaged = process.platform === 'win32' && def.windowsAppId && /\\WindowsApps\\/i.test(exePath);
+    const child = packaged
+      ? spawn('explorer.exe', [`shell:AppsFolder\\${def.windowsAppId}`], { detached: true, stdio: 'ignore', windowsHide: false })
+      : spawn(exePath, [], { cwd: path.dirname(exePath), detached: true, stdio: 'ignore', windowsHide: false });
     child.unref();
-    return { ok: true, mode: 'native-unmodified', platformId, message: 'Opened your installed Claude dashboard. Native Claude does not support runtime theming.' };
+    return { ok: true, mode: 'native-unmodified', platformId, message: `Opened your installed ${def.name} dashboard. Native ${def.name} does not support runtime theming.` };
   }
   const useWebGlass =
     options.webMode === true ||
@@ -266,13 +271,17 @@ export async function launchPlatformWithCdp(platformId, options = {}) {
 
   const restartIfRunning = options.restart !== false;
   if (restartIfRunning && process.platform === 'win32' && def.processNames?.length > 0) {
-    const names = def.processNames.map((n) => n.replace(/\.exe$/i, ''));
-    const psStop = names
-      .map((n) => `Get-Process -Name ${JSON.stringify(n)} -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue`)
-      .join('; ');
+    // CLI tools share names with desktop apps (codex.exe, opencode.exe, claude.exe).
+    // An approved desktop restart must target only the installed desktop executable paths.
+    const desktopPaths = [...new Set([exePath,
+      ...(def.exeCandidates || []).filter(p => fs.existsSync(p)),
+      ...(def.exeGlobs || []).flatMap(expandGlobSimple),
+    ].filter(Boolean))];
+    const psStop = "$desktopPaths = ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:LIVERY_RESTART_PATHS))); Get-Process | Where-Object { $_.Path -and $desktopPaths -contains $_.Path } | Stop-Process -Force -ErrorAction SilentlyContinue";
     try {
       await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psStop], {
         windowsHide: true,
+        env: { ...process.env, LIVERY_RESTART_PATHS: Buffer.from(JSON.stringify(desktopPaths)).toString('base64') },
         timeout: 6000,
       });
       await new Promise((r) => setTimeout(r, 550));

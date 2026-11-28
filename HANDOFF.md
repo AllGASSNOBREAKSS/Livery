@@ -7,6 +7,7 @@ Read this before changing the app. Earlier v1 history and Claude's initial v2 ha
 - Author commits as `ALLGASSNOBREAKSS <137570698+AllGASSNOBREAKSS@users.noreply.github.com>` on `version-2`.
 - Never modify host app files, `app.asar`, signed EXEs or WindowsApps. Use runtime CDP/WebView2 or the Companion.
 - Native Claude rejects debugging flags. The owner explicitly chose **open installed Claude by default**. Web Glass is a separate opt-in action. Never claim native Claude is themed.
+- Cursor's current production build also rejects debugging switches (verified stderr). It is native-only; launch it normally without flags. Do not try to bypass the application's restriction.
 - Preserve active work. The owner approved one Antigravity restart in this session; this agent runs in Codex, not Antigravity. Do not restart the active Codex chat.
 - No public release, repository rename, Steam subscription, or secret upload without the owner's approval. The local signing key must never enter Git.
 
@@ -34,9 +35,10 @@ Read this before changing the app. Earlier v1 history and Claude's initial v2 ha
 - Engine: 27 tests pass. Runtime: real-browser CDP regression test passes. Studio: real-browser persistence/empty-library/offline test passes. Runtime and UI TypeScript/build pass. Cargo test/build pass (no Rust unit tests currently defined).
 - Installed Studio: all seven screens rendered, no JavaScript errors captured, Aurora selection persisted, close-to-tray left the engine ready. Start-menu relaunch tested.
 - Live development checks: DeepSeek panel theme and wallpaper changes; Kimi 40/40 themes plus reload and WebGL genie; Ollama and Antigravity panel/genie; Hermes attaches with surface reports. Evidence is local in the current Codex chat's outputs, not uploaded.
-- A first stress attempt exposed the rapid close-click issue and test harness URL matching problems; those were corrected. **Final stress and installed lifecycle/performance checks are still in progress. Do not call them passed until the final report is checked.**
+- A first stress attempt exposed the rapid close-click issue and test harness URL matching problems; those were corrected. Final visible per-dashboard runs passed: DeepSeek 60.06 s / 18 cycles, Kimi 60.89 s / 18, Ollama 62.16 s / 19, Antigravity 60.58 s / 18, Hermes 61.70 s / 18. Total 305.39 seconds / 91 cycles, zero reported errors. These exercise real panel theme selection and open/close, not chat submission or inference load.
+- Installed hidden-renderer release and corner-panel reopening passed, keeping the same engine PID. Hermes survived the installer upgrade. Hidden Studio + engine measured 51.3 MB private working set / 0% normalized CPU in a point sample (two processes); the longer off/on performance comparison is separate.
 - ChatGPT/Codex: an older CDP instance had no visible native window and produced black captures. The visible Codex window is PID 26512 and was started without that debug connection. It hosts this chat; do not kill it. Runtime attachment to the old background instance is not visual proof for the current dashboard.
-- Wallpaper Engine on this PC has no usable downloaded items and stale config references. Empty/stale states are exercised; a new Workshop subscription was not authorized.
+- Earlier Wallpaper Engine scans were empty, but the final scan now finds 268 entries / 256 ready (56 video, 200 scene; 228 low-resolution). No subscription was performed by this agent. A real 4K Wallpaper Engine video was selected through DeepSeek's panel and loaded/played at the runtime's 1920×1080 rendering size. Stale last-used references remain reported correctly.
 - Updater signing artifacts exist; no public release/update-server end-to-end test has been done. Full 2-hour soak, monitor/DPI and sleep/resume checks are not yet complete. Full vendor-component lint has existing hook errors in unused imported examples; `lint:app` covers the product screens.
 
 ## Commands
@@ -56,7 +58,15 @@ npm run release:local
 
 ## Next priorities
 
-1. Finish installed five-minute stress checks with real visible windows; correct any failures and record the final result.
-2. Verify clean Quit removes injected styles but leaves host processes alive; relaunch from Start; check engine recovery in the installed shell. Save the perf report.
-3. Rebundle the final runtime correction, update the local installation and deliver installer/report links. Keep acceptance gaps explicit.
+1. Final build installed successfully (installer exit 0). Installed UI verified Claude/Cursor native-only controls and full genie enabled with zero captured errors. Engine file SHA-256 matches packaged source. Installer, updater signature, checksum, verification report and actual genie recording are in this chat's outputs. No release publishing is required for this local installation.
+2. Remaining acceptance: visible Codex after this chat can safely be restarted, Companion in a real browser profile, two-hour soak, DPI/sleep/GPU and published updater. Claude/Cursor native theming requires a supported host connection; no bypass is planned.
 4. Only after every applicable acceptance gate passes: draft PR, owner-provided GitHub signing secret and public release approval. Do not merge or publish prematurely.
+
+### Follow-up during final verification
+- The earlier combined harness selected hidden/stale pages; it must not be treated as a passed run. Use only the five final per-dashboard JSON files for the stress summary.
+- Fixed the measured ~330 MB hidden Studio retention with a 15-second renderer release. Studio recreation runs off the Windows event thread. The engine relays `open-studio` directly to the shell so the corner button still works when no Studio SSE listener exists. Performance IPC now counts all Studio WebView descendants.
+- Native Claude's WindowsApps alias started background processes without a visible dashboard. Windows registered-app activation presents the real installed window. The launcher now uses the package's AppUserModelID for MSIX and ordinary GUI launch for standalone installs, with no debugging switches.
+- Installed clean Quit was verified over a direct target CDP connection: runtime, panel and wallpaper removed; Hermes remained running. An earlier Playwright lifecycle harness lost its target and is excluded. Installed engine recovery after forced termination measured 1203 ms, one restart. The five-minute off/on CPU/private-memory report is saved locally.
+- Additional OpenCode (60.6 s / 16 cycles) and Grok (61.9 s / 14 cycles) passed. Six built-in backgrounds loaded and changed in DeepSeek, OpenCode and Antigravity. Cursor's automatic updates interrupted two attempts; its updated production binary then explicitly rejected `--remote-debugging-port`. Added native-only handling instead of repeatedly attempting an unsupported launch.
+- Explicit desktop restart now matches installed executable paths, avoiding unrelated CLI processes sharing names such as codex.exe and opencode.exe.
+- Final config uses Clear, theme-default wallpaper and full genie animation. The current Codex/ChatGPT session and unverified Antigravity IDE/Gemini integrations stay paused deliberately. Do not relaunch the active Codex chat; quit Codex completely after the chat, then enable and open it from Livery for a separate visual acceptance check.

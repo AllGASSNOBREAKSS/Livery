@@ -1,91 +1,55 @@
-<p align="center">
-  <img src="assets/livery-logo.svg" alt="Livery" width="440" />
-</p>
+# Livery
 
-<h1 align="center">Livery</h1>
+**Windows v2 local build.** A public v2 release has not been published yet; use the locally generated installer described below.
 
-<p align="center">
-  <strong>Zero-ASAR</strong> futuristic frosted-glass UI, custom image &amp; video wallpaper engine, blurred Windows <strong>Desktop Acrylic</strong> mode, dedicated <strong>Search &amp; Prompt Bar Transparency Studio</strong>, and live multi-platform enhancer for <strong>Antigravity, Claude, Codex, ChatGPT, Kimi, Ollama, OpenCode, DeepSeek, Hermes &amp; Web AI Dashboards</strong>.
-</p>
+Livery adds glass themes, fonts, wallpapers and a corner panel to supported AI dashboards. Its Windows app lives in the tray. Host application files, signed binaries and `app.asar` are never modified.
 
-<p align="center">
-  <img alt="Zero-ASAR" src="https://img.shields.io/badge/Zero--ASAR-100%25%20Safe-34A853?style=flat-square" />
-  <img alt="Zero Dependencies" src="https://img.shields.io/badge/Dependencies-0%20npm%20packages-38BDF8?style=flat-square" />
-  <img alt="Node.js 22+" src="https://img.shields.io/badge/Node.js-%3E%3D22%20LTS-A855F7?style=flat-square" />
-  <img alt="18 Presets" src="https://img.shields.io/badge/Presets-18%20Themes-F472B6?style=flat-square" />
-  <img alt="Platforms" src="https://img.shields.io/badge/Platforms-13%20AI%20Apps%20%26%20Web-38BDF8?style=flat-square" />
-  <a href="LICENSE"><img alt="GPL-3.0 License" src="https://img.shields.io/badge/License-GPL--3.0-34A853?style=flat-square" /></a>
-</p>
+![Livery Studio design](docs/screens/01-studio.png)
 
----
+## Install and open
 
-> **Developer & AI Agent Handoff:** Read [HANDOFF.md](HANDOFF.md) before modifying code in this repository, and update `HANDOFF.md` (*Session Log*, *Current Verified State*, *Next Priorities*) on **every session** working in this repo.
+Run `Livery_2.0.0_x64-setup.exe`. No administrator account or separate Node installation is required. Search **Livery** in Start to reopen it; closing the window keeps it in the tray. Use **Quit completely** to remove the runtime styling and stop the engine. Unsigned Windows installers may show SmartScreen: inspect the source and publisher, then use **More info → Run anyway** if you trust this local build.
 
-## Supported AI Platforms
+## Dashboards
 
-Livery enhances **desktop AI apps** (via Chromium DevTools Protocol / WebView2 debug ports without modifying binaries or `app.asar`), **Chromium Glass Windows** (`--app` + CDP for web-first or fuse-locked platforms), and **web AI dashboards** (via the bundled **Livery Companion** MV3 browser extension):
+- DeepSeek Harness, Kimi web, Ollama, Antigravity, OpenCode, Hermes and Grok use runtime CDP or WebView2 connections.
+- An already running app without a debugging connection needs an explicit **Relaunch with Livery** click. Save drafts first. Livery does not relaunch apps automatically.
+- **Claude Desktop opens your installed dashboard without debugging flags. It cannot be themed through the current runtime-only approach.** The separate **Open web Glass window** action is optional and uses its own browser profile; sign in manually.
+- The installed production Cursor build also rejects debugging switches. Livery opens Cursor normally and shows native theming as unavailable.
+- ChatGPT/Codex compatibility and any remaining live verification gaps are recorded in `HANDOFF.md`. A connected runtime alone is not proof that the renderer works.
 
-| Platform | Desktop Support | Web Dashboard Support | Search &amp; Prompt Bar Enhancement |
-| --- | --- | --- | --- |
-| **Antigravity &amp; Antigravity IDE** | `electron-cdp` (`DevToolsActivePort` + Swarm iframe) | — | `.surface-composer-card`, `[data-testid="agent-input-box"]` |
-| **Claude** | Glass Window (`claude.ai`) + preserves native `Claude.exe` | `claude.ai` | `.ProseMirror`, `fieldset`, `[data-testid="chat-input-ssr"]` |
-| **OpenAI ChatGPT &amp; Codex** | `electron-cdp` (`ChatGPT.exe` / `Codex.exe` on `:9333`) | `chatgpt.com`, `chat.openai.com` | `[class*="ComposerLayoutBody"]`, `#prompt-textarea`, `[data-testid="composer-background"]` |
-| **Kimi** | Glass Window (`kimi.com`) + `Kimi.exe` | `kimi.com`, `kimi.moonshot.cn` | `.chat-input`, `[class*="input-box"]`, `[class*="search-bar"]` |
-| **Ollama &amp; Open WebUI** | `webview2-cdp` (`ollama app.exe` via `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`) | `localhost:3000`, `localhost:8080` | `#chat-textarea`, `#chat-input-container`, `input[type="search"]` |
-| **OpenCode** | `electron-cdp` (`OpenCode.exe`) | `localhost:4096` | `[data-component="prompt"]`, `[data-slot="prompt"]` |
-| **DeepSeek** | `electron-cdp` (`DeepSeek Harness.exe`) | `chat.deepseek.com` | `#chat-input`, `[class*="ds-chat-input"]` |
-| **Hermes / Cursor / Gemini / Grok** | `electron-cdp` | `gemini.google.com`, `aistudio.google.com`, `grok.com` | Universal glass composer &amp; search-box rules |
+## Controls
 
----
+The bottom-right Grain mark opens the quick panel. Select any of the 40 themes, pick a background, adjust tweaks, or pause individual apps. `Esc` closes the panel; `Ctrl+Alt+Space` toggles it in the focused supported dashboard. Settings → **Full genie animation** explicitly enables the funnel animation even when Windows requests reduced motion.
 
-## Key Features
+Uploads require at least 2560×1440, a landscape ratio of 1.5–3.6, and a size no larger than 512 MB. Wallpaper Engine is scanned locally; removed subscriptions and an empty workshop are shown explicitly. Web and executable wallpapers are skipped.
 
-- **Zero-ASAR & Non-Destructive:** Never alters `app.asar`, signed WindowsApps binaries, or internal host databases. Everything runs via standard CDP (`--remote-debugging-port=0` / WebView2 debug port) or the user-installed MV3 browser extension.
-- **Search &amp; Prompt Bar Transparency Studio:** Independent controls for search/composer **Opacity (5%–95%)**, **Backdrop Blur (0–36px)**, **Corner Radius**, **Glow Intensity**, and 4 border styles (**Prismatic**, **Specular**, **Neon**, **Minimal**).
-- **18 Designer Presets (14 Dark + 4 Light):** Includes futuristic **Aether Quantum**, **Solaris Neon**, **Midnight Glass**, **Tokyo Night**, **Sakura**, **Crimson**, **Catppuccin Mocha**, **Dracula**, **Rosé Pine**, **Gruvbox**, **Cyberpunk**, **Emerald**, **Amethyst**, plus 4 daylight presets.
-- **Custom Image &amp; Video Wallpapers + Desktop Acrylic:**
-  - Drag-and-drop local image/video uploads up to **512 MiB** (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.avif`, `.bmp`, `.mp4`, `.webm`, `.mov`, `.m4v`, `.mkv`) with backpressure disk streaming and HTTP `206 Range` playback.
-  - **Windows Desktop Wallpaper (Acrylic):** Mirrors and blurs your active Windows desktop wallpaper automatically.
-  - **Ambient Aurora Mesh:** Animated holographic aurora gradient backdrop when no custom media is chosen (or layered subtly underneath).
-  - **Steam Wallpaper Engine Discovery:** Auto-scans Steam libraries (`libraryfolders.vdf`), Registry, and drives `C:`–`Z:`.
-- **Native Windows Desktop App (`dist/Livery.exe`):** Zero-dependency compiled C# WebView2 host (`csc.exe`) with DWM dark/light titlebar sync and single-instance activation.
-- **Startup &amp; Clean Shutdown Lifecycle:**
-  - Toggle **Launch automatically on Windows Startup** (silent `wscript.exe` launcher + reversible `.lnk` shortcut backup/restore).
-  - Toggle **Close background daemon on exit** so closing Livery cleanly shuts down the background service when desired.
-- **In-App Quick Panel (`Ctrl+Shift+Alt+P`):** Floating translucent controls inside every injected desktop app without leaving your chat.
+## Browser companion
 
----
+Load the bundled `companion` folder as an unpacked extension using your browser's extension manager. Open Livery Settings → **Show Companion pairing code**, then paste that code into the extension popup. Treat the code as private. The companion and desktop use the same runtime; no account or cloud service is involved.
 
-## Quick Start
+## Build and verify
 
-### 1. Run One-Click Installer (Windows)
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-```
-Or double-click `install.cmd`.
-
-### 2. Launch Studio &amp; Daemon Manually
-```bash
-npm run app        # Builds dist/Livery.exe, starts daemon (:19430), opens Studio
-npm run platforms  # Lists detected AI apps & live CDP status
-npm test           # Runs automated test suite
-```
-
-### 3. Install Browser Extension (for ChatGPT Web, Claude Web, Kimi, DeepSeek, Open WebUI)
-1. Open `chrome://extensions` (or `edge://extensions` / `opera://extensions`).
-2. Enable **Developer mode**.
-3. Click **Load unpacked** and select the `extension/` folder inside this repository.
-4. Keep Livery running — open tabs sync automatically!
-
-### 4. Clean Uninstall
-Double-click `uninstall.cmd` or run:
-```powershell
-powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
+npm ci
+npm --prefix ui ci
+npm --prefix runtime ci
+npm run prepare:resources
+npm run build:engine
+npm --prefix ui run build
+npm run test:all
+cargo test --locked --manifest-path app/src-tauri/Cargo.toml
+npm run release:local
 ```
 
----
+`release:local` reads the local updater key from `~/.livery-keys/livery-updater.key` if the signing environment variable is absent. It never prints or uploads that key. Release CI creates a **draft** release. Public release approval and the `TAURI_SIGNING_PRIVATE_KEY` GitHub secret remain owner actions. The updater is configured for signed GitHub manifests; an end-to-end published update must be verified before calling release acceptance complete.
 
-## Credits &amp; License
+To add the key yourself: open the repository's **Settings → Secrets and variables → Actions → New repository secret**, name it `TAURI_SIGNING_PRIVATE_KEY`, and paste the local key file's contents. `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` is empty for the existing local key. Never put either value in source control or a chat.
 
-Inspired by [HaydernCenterpoint/Antigravity-Enhanced](https://github.com/HaydernCenterpoint/Antigravity-Enhanced) and expanded into a unified multi-platform glass &amp; wallpaper engine across desktop and web AI workspaces.
-Released under the [GNU General Public License v3.0](LICENSE).
+## Privacy and removal
+
+Configuration, logs and wallpapers stay in `%APPDATA%\Livery`. Normal theming uses localhost and the host's own debugging protocol. Update checks contact GitHub; opening online dashboards uses their normal services. No chats, screenshots or wallpaper files are uploaded by Livery.
+
+Remove Livery through Windows **Settings → Apps → Installed apps**. The uninstaller restores backed-up shortcuts, removes autostart, and asks whether to keep your settings and uploads.
+
+The repository still uses its historical GitHub URL. If the owner renames it, GitHub redirects that address. Livery is GPL-3.0; bundled font and icon licenses remain with their upstream packages.

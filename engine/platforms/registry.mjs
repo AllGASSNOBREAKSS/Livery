@@ -64,6 +64,7 @@ export function buildPlatformDefinitions(env = process.env) {
       brandColor: '#D97757',
       transport: 'electron-cdp',
       blocksRemoteDebugFlag: true,
+      windowsAppId: 'Claude_pzs8sxrjxfjjc!Claude',
       processNames: ['claude.exe', 'Claude.exe'],
       exeCandidates: [
         path.join(winAppsAlias, 'claude-desktop.exe'),
@@ -249,6 +250,7 @@ export function buildPlatformDefinitions(env = process.env) {
       category: 'desktop',
       brandColor: '#38BDF8',
       transport: 'electron-cdp',
+      blocksRemoteDebugFlag: true,
       processNames: ['Cursor.exe'],
       exeCandidates: [
         path.join(localAppData, 'Programs', 'cursor', 'Cursor.exe'),

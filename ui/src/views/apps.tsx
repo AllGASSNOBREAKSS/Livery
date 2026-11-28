@@ -76,11 +76,11 @@ export function AppsView() {
                       ? <span className="flex items-center gap-2 text-[12px] text-white/70"><Orbit size={16} color="#F5D30A" /> Scanning</span>
                       : a.status === "styled" ? <Badge className="bg-[#F5D30A] text-black">{a.surfaces} surfaces</Badge>
                         : a.status === "paused" ? <Badge variant="outline">Paused</Badge>
-                          : <button onClick={()=>launch(a)}><Badge variant="outline" className="text-white/65">{a.id === "claude" ? "Open installed Claude" : a.status === "needs-relaunch" ? "Relaunch with Livery" : a.status === "installed" ? "Installed · Open" : "Open Glass window"}</Badge></button>}
+                          : <button onClick={()=>launch(a)}><Badge variant="outline" className="text-white/65">{a.id === "claude" || a.status === "native-only" ? `Open installed ${a.name}` : a.status === "needs-relaunch" ? "Relaunch with Livery" : a.status === "installed" ? "Installed · Open" : "Open Glass window"}</Badge></button>}
                   </TableCell>
                   <TableCell>
-                    {a.id === "claude" && <div className="mb-2 text-[11px] text-white/55">Native theming unavailable · <button className="underline" onClick={()=>launch(a,true)}>Open web Glass window</button></div>}
-                    <Select value={a.theme} onValueChange={(v) => set(a.id, { theme: v })}>
+                    {(a.id === "claude" || a.status === "native-only") && <div className="mb-2 text-[11px] text-white/55">Native theming unavailable{a.id === "claude" && <> · <button className="underline" onClick={()=>launch(a,true)}>Open web Glass window</button></>}</div>}
+                    <Select disabled={a.status === "native-only"} value={a.theme} onValueChange={(v) => set(a.id, { theme: v })}>
                       <SelectTrigger size="sm" className="w-[170px]"><SelectValue /></SelectTrigger>
                       <SelectContent><SelectItem value="global">Global theme</SelectItem>{THEMES.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}</SelectContent>
                     </Select>
@@ -88,7 +88,7 @@ export function AppsView() {
                   <TableCell className="pr-5">
                     <div className="flex items-center justify-end gap-2">
                       <Button size="icon" variant="ghost" aria-label={`Rescan ${a.name}`} disabled={rescanning === a.id} onClick={() => rescan(a)}><RefreshCw /></Button>
-                      <Switch aria-label={`Style ${a.name}`} checked={a.status !== "paused"} onCheckedChange={(on) => set(a.id, { status: on ? (a.surfaces ? "styled" : "not-running") : "paused" })} />
+                      <Switch aria-label={`Style ${a.name}`} disabled={a.status === "native-only"} checked={a.status !== "paused" && a.status !== "native-only"} onCheckedChange={(on) => set(a.id, { status: on ? (a.surfaces ? "styled" : "not-running") : "paused" })} />
                     </div>
                   </TableCell>
                 </TableRow>
