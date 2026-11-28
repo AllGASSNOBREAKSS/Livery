@@ -4,6 +4,7 @@ import path from 'node:path';
 import { atomicWriteFile } from './config/store.mjs';
 import { LiveryEngine, VERSION } from './core.mjs';
 import { LiveryServer } from './server/http-server.mjs';
+import { restoreLegacyStartup } from './cleanup.mjs';
 
 /**
  * livery-engine entry. Spawned by the Tauri shell (or `npm run engine` in dev).
@@ -86,6 +87,7 @@ function persistentKey(file) {
 export async function startEngine(options = {}) {
   const engine = new LiveryEngine({ dataDir: options.dataDir, resourcesDir: options.resourcesDir, log: options.log });
   const log = engine.log;
+  await restoreLegacyStartup(engine.paths).catch((e) => log.warn('legacy startup restore:', e.message));
   const token = options.token ?? (process.env.LIVERY_TOKEN || crypto.randomBytes(24).toString('base64url'));
   const mediaKey = crypto.randomBytes(18).toString('base64url');
   const extensionKey = persistentKey(path.join(engine.paths.dataDir, 'extension.key'));
@@ -154,8 +156,18 @@ if (isEntry || isSea || process.env.LIVERY_ENGINE_MAIN === '1') {
   const log = new RollingLog(path.join(process.env.LIVERY_DATA_DIR || dataDirArg || path.join(process.env.APPDATA || '.', 'Livery'), 'logs'));
   process.on('uncaughtException', (err) => log.error('uncaughtException', err?.stack || err));
   process.on('unhandledRejection', (err) => log.error('unhandledRejection', err?.stack || err));
+  const cleanup = process.argv.includes('--uninstall-cleanup');
   startEngine({ dataDir: dataDirArg, log })
     .then((ctx) => {
+      if (cleanup) {
+        return ctx.engine.hosts.syncEndpoints([]).then(async () => {
+          const { discoverAllCdpEndpoints } = await import('./cdp/transport.mjs');
+          await ctx.engine.hosts.syncEndpoints(await discoverAllCdpEndpoints());
+          await ctx.stop({ removeInjected: true });
+          await restoreLegacyStartup(ctx.engine.paths, { uninstall: true });
+          process.exit(0);
+        });
+      }
       process.stdout.write(`LIVERY_READY port=${ctx.port} token=${ctx.token} media=${ctx.mediaKey}\n`);
       const quit = (removeInjected) => ctx.stop({ removeInjected }).finally(() => process.exit(0));
       process.once('SIGINT', () => quit(true));

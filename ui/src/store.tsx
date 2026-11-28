@@ -1,23 +1,15 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react"
+import { createContext, useContext, useMemo, useState, useEffect, useRef, useCallback, type ReactNode } from "react"
+import { toast } from "sonner"
+import { api, discover, mediaUrl, subscribe } from "@/lib/engine"
+import { invoke, isTauri } from "@tauri-apps/api/core"
 import type { LogoId, NameId } from "@/brand"
 import type { DitherPattern } from "@/components/ui/dither"
 import { themeById, type FontId, type Theme } from "@/themes"
 
 export type View = "studio" | "themes" | "tweaks" | "wallpapers" | "apps" | "panel" | "settings" | "lab"
 
-export type AppId = "claude" | "chatgpt" | "codex" | "kimi" | "deepseek" | "ollama" | "antigravity" | "opencode"
-export type AppState = { id: AppId; name: string; status: "styled" | "scanning" | "not-running" | "paused"; surfaces: number; via: string; theme: string }
-
-const INITIAL_APPS: AppState[] = [
-  { id: "claude", name: "Claude", status: "styled", surfaces: 38, via: "Glass window · claude.ai", theme: "global" },
-  { id: "chatgpt", name: "ChatGPT", status: "styled", surfaces: 41, via: "Desktop · CDP 9333", theme: "global" },
-  { id: "codex", name: "Codex", status: "styled", surfaces: 36, via: "Desktop · CDP 9333", theme: "global" },
-  { id: "kimi", name: "Kimi", status: "styled", surfaces: 22, via: "Glass window · kimi.com", theme: "global" },
-  { id: "deepseek", name: "DeepSeek", status: "not-running", surfaces: 0, via: "Desktop · dsh-app://", theme: "global" },
-  { id: "ollama", name: "Ollama", status: "scanning", surfaces: 0, via: "WebView2 · 9229", theme: "global" },
-  { id: "antigravity", name: "Antigravity", status: "styled", surfaces: 57, via: "Desktop · DevToolsActivePort", theme: "global" },
-  { id: "opencode", name: "OpenCode", status: "paused", surfaces: 19, via: "Desktop · oc://", theme: "global" },
-]
+export type AppId = string
+export type AppState = { id: AppId; name: string; status: "styled" | "scanning" | "not-running" | "paused" | "needs-relaunch" | "installed" | "not-installed" | "running"; surfaces: number; via: string; theme: string; enabled?: boolean; roles?: Record<string, number>; installed?: boolean; running?: boolean }
 
 export type Tweaks = {
   sidebar: "show" | "auto" | "hidden"
@@ -53,6 +45,8 @@ export const DEFAULT_TWEAKS: Tweaks = {
 export type Upload = { id: string; name: string; url: string; w: number; h: number; video?: boolean }
 
 type Store = {
+  online: boolean; error: string; retry: () => void; refresh: () => Promise<void>
+  we: any; perf: any; settings: Record<string, any>; orb: boolean; patch: (p: Record<string, any>) => void
   view: View; setView: (v: View) => void
   nameId: NameId; setNameId: (n: NameId) => void
   logoId: LogoId; setLogoId: (l: LogoId) => void
@@ -78,31 +72,72 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState<View>("studio")
   const [nameId, setNameId] = useState<NameId>("livery")
   const [logoId, setLogoId] = useState<LogoId>("grain")
-  const [themeId, setThemeId] = useState("clear")
-  const [glass, setGlass] = useState(6)
-  const [blur, setBlur] = useState(14)
-  const [dim, setDim] = useState(18)
-  const [edge, setEdge] = useState<Store["edge"]>("specular")
-  const [smart, setSmart] = useState(true)
+  const [cfg, setCfg] = useState<any>({themeId:"clear", glass:6, blur:14, dim:18, edge:"specular", smart:true, motion:true, orb:true, wallpaper:"theme", tweaks:DEFAULT_TWEAKS, settings:{}})
   const [backdrop, setBackdrop] = useState<DitherPattern>("veil")
-  const [motion, setMotion] = useState(true)
-  const [apps, setApps] = useState(INITIAL_APPS)
-  const [wallpaper, setWallpaper] = useState("theme")
-  const [uploads, setUploads] = useState<Upload[]>([])
-  const [weImported, setWeImported] = useState(true)
-  const [tweaks, setTweaks] = useState<Tweaks>(DEFAULT_TWEAKS)
-
-  const theme = useMemo(() => themeById(themeId), [themeId])
+  const [apps, updateApps] = useState<AppState[]>([])
+  const [uploads, updateUploads] = useState<Upload[]>([])
+  const [we, setWe] = useState<any>({items:[], stats:{}, scanning:true})
+  const [perf, setPerf] = useState<any>(null)
+  const [online, setOnline] = useState(false)
+  const [error, setError] = useState("")
+  const pending = useRef<Record<string, any>>({})
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const saving = useRef(false)
+  const refreshing = useRef(false)
+  const refresh = useCallback(async () => {
+    if (refreshing.current) return
+    refreshing.current = true
+    try {
+      const state = await api('/api/state')
+      setOnline(true); setError("")
+      if (!saving.current && !Object.keys(pending.current).length) setCfg(state.config)
+      updateApps(state.apps)
+      setWe(state.we)
+      updateUploads(state.uploads.map((u: any) => ({id:u.id, name:u.name, url:mediaUrl(`thumb:vault:${u.id}`), w:u.width, h:u.height, video:u.kind==='video'})))
+      let shell = null
+      if (isTauri()) shell = await invoke('perf_snapshot').catch(() => null)
+      setPerf({...state.perf, shell})
+    } catch (e) { setOnline(false); setError(String((e as Error).message)) }
+    finally { refreshing.current = false }
+  }, [])
+  const flush = useCallback(async () => {
+    if (saving.current || !Object.keys(pending.current).length) return
+    const body = pending.current; pending.current = {}; saving.current = true
+    try { await api('/api/config', 'PATCH', body) }
+    catch (e) { toast.error(`Could not save: ${(e as Error).message}`) }
+    finally { saving.current = false; if (Object.keys(pending.current).length) timer.current = setTimeout(flush, 150); else void refresh() }
+  }, [refresh])
+  const patch = useCallback((p: Record<string, any>) => {
+    const merge = (a: any, b: any) => ({...a,...b,...(b.tweaks ? {tweaks:{...a.tweaks,...b.tweaks}} : {}),...(b.settings ? {settings:{...a.settings,...b.settings}} : {}),...(b.perApp ? {perApp:{...a.perApp,...b.perApp}} : {})})
+    setCfg((c: any) => merge(c,p)); pending.current = merge(pending.current,p)
+    clearTimeout(timer.current); timer.current = setTimeout(flush,150)
+  }, [flush])
+  useEffect(() => {
+    let disposed = false, off: (() => void) | undefined, tick: ReturnType<typeof setTimeout>
+    void subscribe(() => void refresh(), (m) => toast(m)).then((fn) => { if(disposed) fn(); else off=fn }).catch((e)=>setError(e.message))
+    const poll = async () => { if (!document.hidden) await refresh(); if(!disposed) tick=setTimeout(poll,5000) }
+    tick=setTimeout(poll,5000)
+    return () => { disposed=true; off?.(); clearTimeout(tick); clearTimeout(timer.current) }
+  }, [refresh])
+  const theme = useMemo(() => themeById(cfg.themeId), [cfg.themeId])
   const setTheme = (id: string) => {
-    const t = themeById(id)
-    setThemeId(id); setGlass(Math.round(t.alpha * 100)); setBlur(t.blur)
-    setTweaks((w) => ({ ...w, scanlines: !!t.effects?.includes("scanlines"), grain: !!t.effects?.includes("grain"), glow: !!t.effects?.includes("glow") }))
+    const t=themeById(id)
+    patch({themeId:id, glass:Math.round(t.alpha*100), blur:t.blur, tweaks:{scanlines:!!t.effects?.includes('scanlines'), grain:!!t.effects?.includes('grain'), glow:!!t.effects?.includes('glow')}})
   }
   const value: Store = {
-    view, setView, nameId, setNameId, logoId, setLogoId, themeId, theme, setTheme, glass, setGlass, blur, setBlur, dim, setDim, edge, setEdge,
-    smart, setSmart, backdrop, setBackdrop, motion, setMotion, apps, setApps, wallpaper, setWallpaper,
-    uploads, addUpload: (u) => setUploads((x) => [u, ...x]), weImported, setWeImported,
-    tweaks, setTweak: (k, v) => setTweaks((w) => ({ ...w, [k]: v })), resetTweaks: () => setTweaks(DEFAULT_TWEAKS),
+    online, error, retry: () => { void discover().then(refresh) }, refresh, we, perf, settings:cfg.settings, orb:cfg.orb, patch,
+    view, setView, nameId, setNameId, logoId, setLogoId, themeId:cfg.themeId, theme, setTheme,
+    glass:cfg.glass, setGlass:(glass)=>patch({glass}), blur:cfg.blur, setBlur:(blur)=>patch({blur}), dim:cfg.dim, setDim:(dim)=>patch({dim}), edge:cfg.edge, setEdge:(edge)=>patch({edge}),
+    smart:cfg.smart, setSmart:(smart)=>patch({smart}), backdrop, setBackdrop, motion:cfg.motion, setMotion:(motion)=>patch({motion}),
+    apps, setApps: (next) => {
+      for (const a of next) { const old=apps.find(x=>x.id===a.id); if (!old) continue
+        if (a.theme!==old.theme) patch({perApp:{[a.id]:{themeId:a.theme==='global'?null:a.theme}}})
+        else if(a.status!==old.status) patch({perApp:{[a.id]:{enabled:a.status!=='paused'}}})
+      }
+    },
+    wallpaper:cfg.wallpaper, setWallpaper:(wallpaper)=>patch({wallpaper}),
+    uploads, addUpload:()=>void refresh(), weImported:!!we.scannedAtMs, setWeImported:()=>{},
+    tweaks:cfg.tweaks, setTweak:(k,v)=>patch({tweaks:{[k]:v}}), resetTweaks:()=>patch({tweaks:DEFAULT_TWEAKS}),
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

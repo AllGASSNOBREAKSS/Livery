@@ -1,3 +1,4 @@
+import { api } from "@/lib/engine"
 import { useState } from "react"
 import * as Ariakit from "@ariakit/react"
 import { RefreshCw } from "lucide-react"
@@ -27,7 +28,7 @@ function Surfaces({ app }: { app: AppState }) {
       <Ariakit.Hovercard gutter={10} className="z-50 w-64 rounded-xl border border-white/12 bg-neutral-950/85 p-3 text-[12px] shadow-2xl backdrop-blur-xl">
         <Ariakit.HovercardHeading className="mb-2 text-[13px] font-semibold">What Smart Mode themes</Ariakit.HovercardHeading>
         <ul className="flex flex-col gap-1 text-white/65">
-          {(SURFACES[app.id] ?? ["Detected on first launch"]).map((x) => <li key={x} className="flex items-center gap-2"><span className="size-1 rounded-full bg-[#F5D30A]" />{x}</li>)}
+          {(Object.keys(app.roles || {}).length ? Object.entries(app.roles!).map(([role,count])=>`${role}: ${count}`) : ["Detected on first launch"]).map((x) => <li key={x} className="flex items-center gap-2"><span className="size-1 rounded-full bg-[#F5D30A]" />{x}</li>)}
         </ul>
       </Ariakit.Hovercard>
     </Ariakit.HovercardProvider>
@@ -39,15 +40,22 @@ export function AppsView() {
   const [rescanning, setRescanning] = useState<string | null>(null)
   const set = (id: string, patch: Partial<AppState>) => s.setApps(s.apps.map((a) => (a.id === id ? { ...a, ...patch } : a)))
 
-  function rescan(a: AppState) {
-    setRescanning(a.id); set(a.id, { status: "scanning" })
-    setTimeout(() => { set(a.id, { status: "styled", surfaces: a.surfaces || 24 }); setRescanning(null); toast.success(`${a.name} rescanned`) }, 1600)
+  async function rescan(a: AppState) {
+    setRescanning(a.id)
+    try { await api(`/api/platforms/${a.id}/rescan`,'POST',{}); await s.refresh(); toast.success(`${a.name} rescanned`) }
+    catch(e) { toast.error((e as Error).message) }
+    finally { setRescanning(null) }
+  }
+  async function launch(a: AppState) {
+    if (a.status==='needs-relaunch' && !window.confirm(`This will close ${a.name}. Unsaved drafts may be lost. Relaunch with Livery?`)) return
+    try { await api(`/api/platforms/${a.id}/launch`,'POST',{confirm:true,restart:a.status==='needs-relaunch'}); toast(`Opening ${a.name}`); await s.refresh() }
+    catch(e) { toast.error((e as Error).message) }
   }
 
   return (
     <div className="flex flex-col pb-8">
       <PageHeader eyebrow="Apps" title="Found on this PC."
-        right={<Button variant="outline" className="h-10 rounded-xl" onClick={() => s.apps.forEach(rescan)}><RefreshCw /> Rescan all</Button>}>
+        right={<Button variant="outline" className="h-10 rounded-xl" onClick={async () => { try { await api("/api/platforms/rescan","POST",{}); await s.refresh() } catch(e) { toast.error((e as Error).message) } }}><RefreshCw /> Rescan all</Button>}>
         Each app gets the global theme unless you give it its own. Hover a name to see what gets themed.
       </PageHeader>
       <div className="px-8">
@@ -68,7 +76,7 @@ export function AppsView() {
                       ? <span className="flex items-center gap-2 text-[12px] text-white/70"><Orbit size={16} color="#F5D30A" /> Scanning</span>
                       : a.status === "styled" ? <Badge className="bg-[#F5D30A] text-black">{a.surfaces} surfaces</Badge>
                         : a.status === "paused" ? <Badge variant="outline">Paused</Badge>
-                          : <Badge variant="outline" className="text-white/45">Not running</Badge>}
+                          : <button onClick={()=>launch(a)}><Badge variant="outline" className="text-white/65">{a.status === "needs-relaunch" ? "Relaunch with Livery" : a.status === "installed" ? "Installed · Open" : "Open Glass window"}</Badge></button>}
                   </TableCell>
                   <TableCell>
                     <Select value={a.theme} onValueChange={(v) => set(a.id, { theme: v })}>

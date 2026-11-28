@@ -119,7 +119,7 @@ impl Engine {
             .env("LIVERY_ENGINE_MAIN", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -127,6 +127,13 @@ impl Engine {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
         let mut child = cmd.spawn().map_err(|e| format!("spawn {}: {e}", exe.display()))?;
+        if let Some(stderr) = child.stderr.take() {
+            thread::spawn(move || {
+                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    log::warn!("engine stderr: {}", line);
+                }
+            });
+        }
         #[cfg(windows)]
         assign_to_job(*self.job.lock().unwrap(), &child);
         let stdout = child.stdout.take().ok_or("no stdout")?;
@@ -193,7 +200,10 @@ fn paths(app: &AppHandle) -> Result<(PathBuf, PathBuf, PathBuf), String> {
     if !exe.exists() {
         exe = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries").join("livery-engine-x86_64-pc-windows-msvc.exe");
     }
-    Ok((exe, res.join("engine.cjs"), res))
+    // Node resolves verbatim Win32 paths incorrectly (lstat 'D:'). Tauri returns these for
+    // resource_dir; pass ordinary absolute paths and a stable working directory to the sidecar.
+    let normal = |p: PathBuf| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\").to_string());
+    Ok((normal(exe), normal(res.join("engine.cjs")), normal(res)))
 }
 
 /// Runs forever on its own thread: spawn, watch, restart with backoff.

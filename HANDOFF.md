@@ -253,3 +253,21 @@ node cli/install-plugin.mjs                 # Re-sync plugin, shortcuts, and aut
 3. Wire `ui/src/store.tsx` to the engine API (`/api/state`, SSE `/api/events?token=`, Tauri `get_engine`).
 4. Preact corner panel + genie in `runtime/src/panel/` (M6), extension rebrand + pairing, remove `engine/desktop` C# host and `studio/`.
 5. perf-check.ps1, CI workflows, README, installer + update test, live verification per PRD §14.
+
+## Codex continuation — 2026-11-28
+
+### Session log / changelog
+- Compiled the Tauri shell, enabling Win32 Security for Job Objects and normalizing Tauri verbatim Windows resource paths before launching Node. Captured engine stderr for diagnosis.
+- Added v1 shortcut restoration and installer cleanup entry point. Wired custom title-bar buttons.
+- Replaced Studio mock app/config/upload/Wallpaper Engine/perf state with authenticated API + SSE. Added debounced writes, real upload persistence, pairing, startup/update/quit actions, live rescan and explicit relaunch confirmation.
+
+### Current verified state
+- Engine tests: 27/27 pass. Studio TypeScript and production build pass.
+- Tauri custom-protocol debug build passes and was viewed live in Windows.
+- Supervised engine restart measured at 1109 ms. Second launch reuses the existing shell.
+- M2 close/quit cleanup and M3 full interaction verification remain pending after rebuilding with the wired Studio.
+
+### Next priorities
+1. Finish M2/M3 live interaction checks; then implement the runtime corner panel/genie.
+2. Complete perf measurement, installer, extension pairing and CI; audit every PRD acceptance item honestly.
+3. Build/install locally. Public release and release-server update proof remain subject to owner approval; never expose the private signing key.

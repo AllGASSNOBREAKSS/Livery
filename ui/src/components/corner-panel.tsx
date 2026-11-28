@@ -1,3 +1,4 @@
+import { mediaUrl } from "@/lib/engine"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { EyeOff, Focus, Image as ImageIcon, LayoutPanelLeft, Maximize2, MessageSquareDashed, Palette, Search, SlidersHorizontal, Sparkles, Sun, Upload as UploadIcon, Wand2, X, AppWindow, ScanLine, Grip } from "lucide-react"
@@ -9,7 +10,7 @@ import { ThemeTile } from "@/components/theme-tile"
 import { Logo, NAMES } from "@/brand"
 import { BrandLogo } from "@/logos"
 import { CATEGORIES, FONTS, THEMES, type Category, type FontId } from "@/themes"
-import { BUILTIN, WE_ITEMS } from "@/wallart"
+import { BUILTIN, type WEItem } from "@/wallart"
 import { useStore, type Tweaks } from "@/store"
 import { validateWallpaper } from "@/lib/upload"
 import { cn } from "@/lib/utils"
@@ -50,7 +51,8 @@ function PanelBody({ appId, onClose }: { appId: string; onClose: () => void }) {
   const [cat, setCat] = useState<"All" | Category>("All")
   const [q, setQ] = useState("")
   const file = useRef<HTMLInputElement>(null)
-  const app = s.apps.find((a) => a.id === appId)!
+  const app = s.apps.find((a) => a.id === appId) || {id:appId,name:appId,surfaces:0}
+  const WE_ITEMS: WEItem[]=s.we.items.filter((w:any)=>w.ok&&!w.hidden).map((w:any)=>({...w,type:w.kind,src:mediaUrl(`thumb:we:${w.id}`)}))
   const name = NAMES.find((n) => n.id === s.nameId)!.name
   const list = useMemo(() => THEMES.filter((t) => (cat === "All" || t.cat === cat) && t.name.toLowerCase().includes(q.toLowerCase())), [cat, q])
   const tw = <K extends keyof Tweaks>(k: K, v: Tweaks[K]) => s.setTweak(k, v)
@@ -106,22 +108,22 @@ function PanelBody({ appId, onClose }: { appId: string; onClose: () => void }) {
                 <section className="flex flex-col gap-2">
                   <div className="flex items-center justify-between text-[11px]"><span className="font-medium text-white/80">Wallpaper Engine</span><span className="text-white/45">{s.weImported ? `${WE_ITEMS.filter((w) => w.ok).length} imported · auto-sync on` : "Not imported"}</span></div>
                   <div className="grid grid-cols-3 gap-2">
-                    {WE_ITEMS.filter((w) => w.ok).map((w) => <Thumb key={w.id} src={w.src} label={w.title} badge={w.res.split("×")[0] === "7680" ? "8K" : w.res.startsWith("5120") ? "5K" : w.res.startsWith("3840") ? "4K" : w.type === "scene" ? "SCENE" : "1440p"} on={s.wallpaper === `img:${w.src}`} onClick={() => s.setWallpaper(`img:${w.src}`)} />)}
+                    {WE_ITEMS.filter((w) => w.ok).map((w) => <Thumb key={w.id} src={w.src} label={w.title} badge={w.res.split("×")[0] === "7680" ? "8K" : w.res.startsWith("5120") ? "5K" : w.res.startsWith("3840") ? "4K" : w.type === "scene" ? "SCENE" : "1440p"} on={s.wallpaper === `we:${w.id}`} onClick={() => s.setWallpaper(`we:${w.id}`)} />)}
                   </div>
                 </section>
                 <section className="flex flex-col gap-2">
                   <div className="flex items-center justify-between text-[11px]"><span className="font-medium text-white/80">Your uploads</span><span className="text-white/45">min 2560×1440</span></div>
                   <div className="grid grid-cols-3 gap-2">
                     <button type="button" onClick={() => file.current?.click()} className="flex h-[62px] flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/25 text-[10px] text-white/60 hover:border-[#F5D30A] hover:text-[#F5D30A]"><UploadIcon className="size-4" />Upload</button>
-                    {s.uploads.map((u) => <Thumb key={u.id} src={u.url} label={u.name} badge={`${u.w}p`.replace(/^(\d+)p$/, (_, w) => (Number(w) >= 7680 ? "8K" : Number(w) >= 3840 ? "4K" : "QHD"))} on={s.wallpaper === `img:${u.url}`} onClick={() => s.setWallpaper(`img:${u.url}`)} />)}
+                    {s.uploads.map((u) => <Thumb key={u.id} src={u.url} label={u.name} badge={`${u.w}p`.replace(/^(\d+)p$/, (_, w) => (Number(w) >= 7680 ? "8K" : Number(w) >= 3840 ? "4K" : "QHD"))} on={s.wallpaper === `vault:${u.id}`} onClick={() => s.setWallpaper(`vault:${u.id}`)} />)}
                   </div>
-                  <input ref={file} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; const u = await validateWallpaper(f); if (u) { s.addUpload(u); s.setWallpaper(`img:${u.url}`) } }} />
+                  <input ref={file} type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (!f) return; const u = await validateWallpaper(f); if (u) { s.addUpload(u); s.setWallpaper(`vault:${u.id}`) } }} />
                 </section>
                 <section className="flex flex-col gap-2">
                   <span className="text-[11px] font-medium text-white/80">Built-in</span>
                   <div className="grid grid-cols-3 gap-2">
                     <button type="button" onClick={() => s.setWallpaper("theme")} className={cn("relative h-[62px] overflow-hidden rounded-lg border text-[10px]", s.wallpaper === "theme" ? "border-[#F5D30A]" : "border-white/10")} style={{ background: s.theme.wall }}><span className="absolute inset-x-0 bottom-0 bg-black/60 py-1">Theme default</span></button>
-                    {BUILTIN.map((b) => <Thumb key={b.id} src={b.src} label={b.name} on={s.wallpaper === `img:${b.src}`} onClick={() => s.setWallpaper(`img:${b.src}`)} />)}
+                    {BUILTIN.map((b) => <Thumb key={b.id} src={b.src} label={b.name} on={s.wallpaper === `builtin:${b.id}`} onClick={() => s.setWallpaper(`builtin:${b.id}`)} />)}
                   </div>
                 </section>
               </div>

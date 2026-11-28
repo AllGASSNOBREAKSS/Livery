@@ -1,3 +1,4 @@
+import { uploadFile, mediaUrl } from "@/lib/engine"
 import { toast } from "sonner"
 import type { Upload } from "@/store"
 
@@ -16,11 +17,11 @@ export function validateWallpaper(file: File): Promise<Upload | null> {
       return resolve(null)
     }
     const url = URL.createObjectURL(file)
-    const done = (w: number, h: number) => {
+    const done = async (w: number, h: number) => {
       const ratio = w / h
       if (w < MIN_W || h < MIN_H) {
         URL.revokeObjectURL(url)
-        toast.error(`Too small: ${w}×${h}`, { description: `Upload at least ${MIN_W}×${MIN_H}. 3840×2160 (4K) or 7680×4320 (8K) look best.` })
+        toast.error(`Too small: ${w}×${h}. Upload at least 2560×1440; 3840×2160 (4K) or 7680×4320 (8K) look best.`)
         return resolve(null)
       }
       if (ratio < 1.5 || ratio > 3.6) {
@@ -28,17 +29,22 @@ export function validateWallpaper(file: File): Promise<Upload | null> {
         toast.error("Wrong shape", { description: `This is ${ratio.toFixed(2)}:1. Use landscape between 16:10 and 32:9, e.g. 3840×2160.` })
         return resolve(null)
       }
-      toast.success(`${isVideo ? "Video" : "Image"} added · ${w}×${h}`, { description: "It's now in your library and in the corner panel." })
-      resolve({ id: crypto.randomUUID(), name: file.name.replace(/\.[^.]+$/, ""), url, w, h, video: isVideo })
+      URL.revokeObjectURL(url)
+      try {
+        const item=await uploadFile(file)
+        toast.success(`${isVideo ? "Video" : "Image"} added · ${w}×${h}`)
+        resolve({id:item.id,name:item.title,url:mediaUrl(`thumb:vault:${item.id}`),w,h,video:isVideo})
+      } catch(e) { toast.error((e as Error).message); resolve(null) }
+
     }
     if (isVideo) {
       const v = document.createElement("video"); v.preload = "metadata"; v.src = url
       v.onloadedmetadata = () => done(v.videoWidth, v.videoHeight)
-      v.onerror = () => { toast.error("Could not read this video"); resolve(null) }
+      v.onerror = () => { URL.revokeObjectURL(url); toast.error("Could not read this video"); resolve(null) }
     } else {
       const img = new Image(); img.src = url
       img.onload = () => done(img.naturalWidth, img.naturalHeight)
-      img.onerror = () => { toast.error("Could not read this image"); resolve(null) }
+      img.onerror = () => { URL.revokeObjectURL(url); toast.error("Could not read this image"); resolve(null) }
     }
   })
 }

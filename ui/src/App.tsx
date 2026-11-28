@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react"
+import { isTauri, invoke } from "@tauri-apps/api/core"
+import { getCurrentWindow } from "@tauri-apps/api/window"
 import { AppWindow, Blocks, Command as CommandIcon, Image, LayoutDashboard, Minus, Palette, PanelBottomOpen, Settings, SlidersHorizontal, Square, Sparkles, X } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import { Dither } from "@/components/ui/dither"
@@ -39,6 +41,8 @@ function Shell() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setCmd((o) => !o) }
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "b") { e.preventDefault(); s.setView("lab") }
+      if (e.ctrlKey && e.key.toLowerCase() === "q" && isTauri()) { e.preventDefault(); void invoke("quit_app") }
       if (e.altKey && /^[1-8]$/.test(e.key)) { e.preventDefault(); s.setView(NAV[Number(e.key) - 1].id) }
     }
     window.addEventListener("keydown", onKey)
@@ -52,7 +56,7 @@ function Shell() {
       <div className="pointer-events-none absolute inset-0 -z-10" style={{ background: `rgba(0,0,0,${s.dim / 100})` }} />
 
       {/* Title bar */}
-      <header className="flex h-11 shrink-0 items-center gap-3 px-4 select-none">
+      <header data-tauri-drag-region className="flex h-11 shrink-0 items-center gap-3 px-4 select-none">
         <Logo id={s.logoId} size={20} animated={s.motion} />
         <span className="text-[13px] font-semibold tracking-tight">{name}</span>
         <span className="rounded-full border border-white/10 px-2 py-0.5 font-mono text-[10px] text-white/60">v2.0 · tray</span>
@@ -61,16 +65,16 @@ function Shell() {
           <KbdGroup className="ml-auto"><Kbd>Ctrl</Kbd><Kbd>K</Kbd></KbdGroup>
         </button>
         <div className="flex items-center gap-1 text-white/60">
-          <button aria-label="Minimize" className="grid size-8 place-items-center rounded-md hover:bg-white/10"><Minus className="size-4" /></button>
-          <button aria-label="Maximize" className="grid size-8 place-items-center rounded-md hover:bg-white/10"><Square className="size-3.5" /></button>
-          <button aria-label="Close to tray" className="grid size-8 place-items-center rounded-md hover:bg-red-500/80 hover:text-white"><X className="size-4" /></button>
+          <button onClick={() => isTauri() && getCurrentWindow().minimize()} aria-label="Minimize" className="grid size-8 place-items-center rounded-md hover:bg-white/10"><Minus className="size-4" /></button>
+          <button onClick={() => isTauri() && getCurrentWindow().toggleMaximize()} aria-label="Maximize" className="grid size-8 place-items-center rounded-md hover:bg-white/10"><Square className="size-3.5" /></button>
+          <button onClick={() => isTauri() && invoke("hide_window")} aria-label="Close to tray" className="grid size-8 place-items-center rounded-md hover:bg-red-500/80 hover:text-white"><X className="size-4" /></button>
         </div>
       </header>
 
       <div className="flex min-h-0 flex-1 gap-3 px-3 pb-3">
         {/* Sidebar */}
         <nav className="glass flex w-[212px] shrink-0 flex-col gap-1 rounded-2xl p-2.5">
-          {NAV.map((n) => {
+          {NAV.filter(n => import.meta.env.DEV || n.id !== "lab").map((n) => {
             const active = s.view === n.id
             return (
               <button key={n.id} onClick={() => s.setView(n.id)}
@@ -95,6 +99,7 @@ function Shell() {
 
         {/* Main */}
         <main className="glass min-w-0 flex-1 overflow-y-auto rounded-2xl">
+          {!s.online && <div role="status" className="m-4 rounded-xl border border-yellow-500/30 p-4 text-sm">{s.error || "Connecting to the engine…"}<button className="ml-4 underline" onClick={s.retry}>Retry</button></div>}
           <AnimatePresence mode="wait">
             <motion.div key={s.view} initial={{ opacity: 0, y: 14, scale: 0.985, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }} exit={{ opacity: 0, y: -10, scale: 0.99, filter: "blur(6px)" }} transition={{ duration: 0.28, ease: [0.2, 0.8, 0.2, 1] }}>
               {s.view === "studio" && <StudioView />}

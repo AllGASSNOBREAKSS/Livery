@@ -84,9 +84,9 @@ export function StudioView() {
         <Panel className="col-span-12" title="Impact on this PC">
           <div className="grid grid-cols-4 gap-6">
             <Stat label="Apps styled" value={<NumberTicker from={0} target={styled.length} transition={{ duration: 0.8 }} />} sub={`${s.apps.length} detected`} />
-            <Stat label="CPU" value="0.4%" sub="Budget: under 1%" />
-            <Stat label="Blur layers" value="2" sub="Hard cap: 3 per app" />
-            <Stat label="Memory" value="61 MB" sub="Engine + tray" />
+            <Stat label="CPU" value={s.perf ? `${((s.perf.shell?.shell?.cpu || 0) + (s.perf.engine?.cpu || 0)).toFixed(2)}%` : "—"} sub="Budget: under 1%" />
+            <Stat label="Blur layers" value={s.perf ? String(Math.max(0, ...s.perf.hosts.map((h: any) => h.blurLayers || 0))) : "—"} sub="Hard cap: 3 per app" />
+            <Stat label="Memory" value={s.perf ? `${(s.perf.shell?.shell?.rssMB || 0) + (s.perf.engine?.rssMB || 0)} MB` : "—"} sub="Engine + tray" />
           </div>
           <div className="flex items-center gap-6 text-[11px] text-white/45">
             <span className="flex items-center gap-1.5"><Cpu className="size-3.5" /> Effects pause in hidden windows</span>
