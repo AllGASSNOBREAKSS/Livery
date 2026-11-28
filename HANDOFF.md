@@ -1,106 +1,233 @@
-# PrismDeck — Engineering Handoff & Living Architecture Guide
+# PrismDeck — End-to-End Engineering Handoff & System Manual
 
-> **MANDATORY AGENT RULE — READ & UPDATE EVERY SESSION**
+> **MANDATORY PROTOCOL FOR ALL AI AGENTS & DEVELOPERS**
 >
-> 1. **Before writing code in this repo**, read this entire `HANDOFF.md` file to understand the build's motive, architecture, platform quirks, and active state.
-> 2. **Every time any agent works in this repository**, you **MUST** update `HANDOFF.md` (*Session Log*, *Current Verified State*, and *Next Priorities*) before committing and pushing.
-> 3. **Git Identity Requirement:** Local git commits in this repo MUST belong to `ALLGASSNOBREAKSS <137570698+AllGASSNOBREAKSS@users.noreply.github.com>`. Never commit under legacy names.
-> 4. **Safety Invariant (Zero-ASAR / Non-Destructive):** Never modify, unpack, or overwrite `app.asar` or signed Electron/MSIX binaries. Never terminate the host Antigravity agent window process when testing.
+> 1. **READ THIS ENTIRE FILE FIRST** before planning, editing, or running commands in this repository.
+> 2. **ALWAYS UPDATE `HANDOFF.md` BEFORE FINISHING YOUR WORK** (append to *Section 8: Session Log*, update *Section 9: Current State*, and update *Section 10: Next Priorities*). Every commit touching application behavior MUST keep `HANDOFF.md` in sync so the next agent stays 100% in the loop.
+> 3. **GIT IDENTITY:** Local git author MUST stay `ALLGASSNOBREAKSS <137570698+AllGASSNOBREAKSS@users.noreply.github.com>`. Never commit or push under legacy names (such as `Feylo`).
+> 4. **SAFETY INVARIANTS:**
+>    - **Zero-ASAR / Zero Binary Modification:** NEVER unpack, modify, or overwrite any host app's `app.asar`, signed EXE, or WindowsApps MSIX package. All visual enhancement is strictly runtime injection over official DevTools/WebView2 debug protocols or the MV3 browser extension.
+>    - **Protect Active Host Sessions:** Never force-kill `Antigravity.exe` when running inside an Antigravity agent session.
 
 ---
 
-## 1. Motive & Goal of the Build
+## 1. Plain-English Overview ("If You Have Zero Context, Start Here")
 
-PrismDeck started from `Antigravity-Enhanced` (`HaydernCenterpoint/Antigravity-Enhanced`) and expands that visual experience into a universal, non-destructive customization & desktop glass engine for **every major AI workspace and dashboard**:
+**PrismDeck** (`https://github.com/AllGASSNOBREAKSS/prismdeck`) is a Windows + cross-platform **AI Workspace & Dashboard Enhancer** built from the ground up with **zero npm dependencies** (pure Node.js >= 22 + self-contained C# 5 Edge WebView2 host + Chromium MV3 Extension).
 
-- **Target Platforms (13+):** `Antigravity`, `Antigravity IDE`, `ChatGPT` (`ChatGPT.exe` + `chatgpt.com`), `OpenAI Codex`, `Claude` (`claude.ai` + `Claude.exe`), `Kimi` (`kimi.com` / `kimi.moonshot.cn`), `Ollama & Open WebUI`, `OpenCode`, `DeepSeek` (`DeepSeek Harness.exe` + `chat.deepseek.com`), `Hermes`, `Cursor`, `Google Gemini & AI Studio`, and `xAI Grok`.
-- **Core Goals:**
-  1. Transform entire dashboards with **custom image / video wallpapers**, **Windows Desktop Acrylic backdrop**, dynamic **brightness**, **matte film overlay**, **dim scrim**, **vignette**, and **theme-tinted ambient aurora**.
-  2. Provide a live **Search / Prompt Bar Transparency Engine** (adjustable opacity, frosted backdrop blur, corner radius, holographic/specular/neon/minimal glow borders) across every AI chat input bar.
-  3. Include **18 built-in themes** (14 dark + 4 light) + full workspace color-scheme/surface/scrollbar/accent/CSS-variable overrides + custom CSS injection.
-  4. Package as a **sub-second-compiled native Windows Desktop App** (`dist/PrismDeck.exe`, ~41 KB C# 5 + Edge WebView2 host) with **System Tray (`NotifyIcon`) background persistence**, Windows Startup auto-launch, dual-launch desktop shortcut wrappers, and a zero-dependency Node.js daemon (`http://127.0.0.1:19430`).
+It began as a generalized evolution of `HaydernCenterpoint/Antigravity-Enhanced` (which only themed Antigravity). PrismDeck brings frosted glass UI, custom image/video/Windows-Desktop-Acrylic wallpapers, brightness & matte film controls, **Search / Prompt Bar transparency**, and 18 full-workspace themes across **13+ AI desktop apps and web dashboards**:
 
----
-
-## 2. What PrismDeck Actually Does (How It Works)
-
-1. **Daemon & HTTP API Server (`sidecars/daemon/main.mjs`, `src/server/http-server.mjs`):**
-   - Runs persistently on `127.0.0.1:19430` (`cli/studio.mjs`).
-   - Serves the Studio UI (`studio/`), compiles theme/platform CSS (`src/themes/compiler.mjs`), caches uploaded wallpapers up to **512 MiB** with `206 Range` video streaming (`src/wallpaper/vault.mjs`), extracts Windows Desktop Wallpaper (`src/wallpaper/desktop-wallpaper.mjs`), scans Steam Wallpaper Engine libraries (`src/wallpaper/discovery.mjs`), and broadcasts live updates over SSE (`/api/events`).
-   - Polls and watches Chromium/Electron `DevToolsActivePort` files (`src/cdp/transport.mjs`) + explicit fixed debug ports + Chromium Glass App profiles, keeping `PrismInjector` (`src/cdp/injector.mjs`) synchronized across all open targets.
-2. **Universal In-App Runtime (`src/runtime/prism-runtime.js`):**
-   - Trusted-Types-safe DOM injector (zero `innerHTML` usage).
-   - Creates `#prismdeck-wallpaper-root` (`aurora` + `media` img/video + `scrim` vignette/matte/dim) and `#prismdeck-theme-css`, plus a Shadow DOM floating Quick Panel (`Ctrl+Shift+Alt+P` / bottom-right PrismDeck orb).
-   - Fetches media blobs cleanly over localhost or via background-script data URLs in the MV3 extension (`extension/`) to bypass restrictive site CSP headers.
-3. **Dual Launch + Chromium Glass Window Mode (`src/platforms/detector.mjs`):**
-   - Electron apps that allow debugging flags (`Antigravity`, `OpenCode`, `DeepSeek Harness`, `Hermes`, `Cursor`, `Grok Bot`) are launched with `--remote-debugging-port=0`.
-   - Store/MSIX `OpenAI.Codex` / `ChatGPT.exe` is launched with explicit `--remote-debugging-port=9333` so port discovery never misses MSIX VFS `DevToolsActivePort` paths.
-   - Platforms whose Electron fuses forbid `--remote-debugging-port` (`Claude.exe`) or pure web dashboards (`Kimi`, `Gemini`) open cleanly in **Chromium Glass Window Mode** (`msedge.exe` / `chrome.exe` `--app=<url> --user-data-dir=.prismdeck-data/web-profiles/<id> --remote-debugging-port=0`), giving them dedicated frameless windows with instant CDP glass injection without breaking native desktop binaries.
-4. **Native Windows WebView2 Desktop App + System Tray (`src/desktop/native-app.mjs`):**
-   - Written in self-contained C# 5 compiled via `.NET Framework 4.x csc.exe` in ~0.2s (no Electron/Tauri bloat).
-   - Runs WebView2 over `http://127.0.0.1:19430/?desktop=1` with single-instance focus restoration (`AllowSetForegroundWindow` + topmost toggle), auto-spawns the Node daemon (`EnsureBackend`) if stopped, and hosts a Windows **System Tray `NotifyIcon`** (*Open Studio*, *Sync All Dashboards*, *Quit Completely*).
-   - When `ui.closeDaemonOnExit` is `false` (default), closing the window hides PrismDeck to the Windows System Tray & Background Processes while keeping CDP injection live across all dashboards.
+- **Antigravity & Antigravity IDE** (plus Swarm sidecar iframes)
+- **ChatGPT Desktop & OpenAI Codex** (`OpenAI.Codex` MSIX `ChatGPT.exe` + `chatgpt.com`)
+- **Claude** (`claude.ai` Chromium Glass Window; preserves native `Claude.exe` cleanly)
+- **Kimi** (`kimi.com` / `kimi.moonshot.cn` Chromium Glass Window + desktop fallback)
+- **DeepSeek** (`DeepSeek Harness.exe` + `chat.deepseek.com`)
+- **OpenCode** (`OpenCode.exe` + `localhost:4096`)
+- **Hermes** (`Hermes.exe`)
+- **Ollama & Open WebUI** (`ollama app.exe` via WebView2 CDP + `localhost:3000`/`8080`)
+- **Cursor**, **Google Gemini & AI Studio**, **xAI Grok** (`Grok Bot.exe` + `grok.com`)
 
 ---
 
-## 3. Codebase Map
+## 2. Motive, Product Goals & Design Philosophy
 
-| Path | Role |
-| :--- | :--- |
-| `cli/studio.mjs` | Daemon entrypoint (`--port`, `--open`, `--shutdown`) |
-| `cli/desktop-app.mjs` | Build (`--build-only`), shortcut creation (`--shortcut`), and launcher |
-| `cli/install-plugin.mjs` | Installs plugin files, builds `dist/PrismDeck.exe`, creates shortcuts, enables autostart |
-| `cli/autostart.mjs`, `cli/platforms.mjs`, `cli/inject.mjs`, `cli/remove.mjs` | Autostart, platform probe, manual CDP inject & strip CLIs |
-| `sidecars/daemon/main.mjs` | Background orchestrator (HTTP server + `fs.watch` + `PrismInjector` + burst loop) |
-| `src/config/paths.mjs`, `schema.mjs`, `store.mjs` | Config defaults, validation/clamping, CSS/font sanitization, atomic JSON store |
-| `src/platforms/registry.mjs`, `detector.mjs` | Canonical 13-platform registry, WindowsApps MSIX alias probe (`lstatSync`), Glass Window + CDP launcher |
-| `src/cdp/transport.mjs`, `injector.mjs` | Port file discovery, `web-profiles` & fixed port scanning (`9229`, `9333`), WebSocket CDP session reconciler + Swarm guard |
-| `src/themes/presets.mjs`, `platform-rules.mjs`, `compiler.mjs` | 18 themes, per-platform CSS selectors, search bar glass compiler, preset-tinted scrims & scrollbars |
-| `src/runtime/prism-runtime.js` | Trusted-Types-safe in-page backdrop + Shadow DOM HUD |
-| `src/wallpaper/*.mjs` | Media vault, ffmpeg eco-optimizer, Windows acrylic desktop capture, Steam Workshop & `.pkg` extractor |
-| `src/desktop/icon-gen.mjs`, `native-app.mjs` | Multi-size PNG-in-ICO builder + C# 5 WebView2 + System Tray host (`dist/PrismDeck.exe`) |
-| `src/autostart/windows-autostart.mjs` | `HKCU\...\Run\PrismDeck`, Startup `.lnk`, VBS wrappers, reversible shortcut patching (`backups/autostart-shortcuts.json`) |
-| `studio/` (`index.html`, `app.js`, `styles.css`, `i18n.js`) | 5-tab Control Studio UI |
-| `extension/` (`manifest.json`, `background.js`, `content.js`, `popup.*`) | MV3 companion browser extension (CSP-safe data-URL media relay) |
-| `test/*.test.mjs` | `node --test` suite (`npm test`) |
+1. **Universal Aesthetic Upgrade Without Risk:** AI chat/IDE apps look flat, opaque, and inconsistent. Modifying `app.asar` breaks app signatures, auto-updates, and Electron integrity fuses. PrismDeck injects purely in-memory at runtime so uninstalling or toggling off immediately restores the original app bit-for-bit.
+2. **Search / Prompt Bar Transparency First:** Users spend 90% of their time looking at the main chat canvas and prompt composer (`New chat`, `Ask anything...`). Every platform rule explicitly clears full-viewport opaque wrappers while upgrading the prompt box with `backdrop-filter: blur(...) saturate(...)`, configurable opacity, corner radius, and holographic/specular/neon/minimal borders.
+3. **Custom Backgrounds + Brightness & Matte Control:** Supports PNG/JPG/WebP/GIF/AVIF/MP4/WebM/MKV uploads up to **512 MiB**, blurred live **Windows Desktop Wallpaper (Acrylic)** (`__desktop__`), Steam Wallpaper Engine `.pkg` scene/video extraction, and independent sliders for **Opacity**, **Blur**, **Brightness**, **Matte Film Overlay**, **Dim Scrim**, **Vignette**, and **Saturation**.
+4. **Full Dashboard Themes (Not Just Boxes):** Combines 18 themes (14 dark + 4 light) with preset-tinted scrims, radial aurora gradients, scrollbars, selection colors, and per-platform CSS variable overrides (`--vscode-*`, `--bg-000..300`, `--color-background-surface-*`, etc.).
+5. **Fast Native App & Background Persistence:** Compiled directly with Windows' built-in `.NET Framework 4.x csc.exe` into `dist/PrismDeck.exe` (~44 KB) in **~0.2 seconds** (instead of 20-30 min Electron/Tauri installers). Lives in the **Windows System Tray (`NotifyIcon`)** and **Windows Background Processes** when closed unless quit completely or configured otherwise.
 
 ---
 
-## 4. Platform Engineering Notes & Critical Gotchas
+## 3. End-to-End Architecture & Data Flow
 
-- **C# 5 Only in `src/desktop/native-app.mjs`:** Built-in `csc.exe` uses C# 5. **Never** use `?.` null-conditional operators, string interpolation `$""`, or expression-bodied members inside `NATIVE_HOST_CS_SOURCE`.
-- **Claude Desktop (`Claude.exe` / `claude-desktop.exe`):** Hard-blocks debug switches (`"Claude: refusing to start — a debugging or network-override switch is present on the command line."`). Marked `blocksRemoteDebugFlag: true` so `windows-autostart.mjs` NEVER patches Claude shortcuts and Studio launches `https://claude.ai` in Edge/Chrome Glass Window mode.
-- **ChatGPT & OpenAI Codex (`OpenAI.Codex` MSIX `ChatGPT.exe`):** AppExecutionAlias `chatgpt-desktop.exe` renders at `app://-/index.html` and uses `.bg-surface`, `[class*="app-shell-main"]`, `[class*="bg-background-composer"]`, and `[class*="ComposerLayoutBody"]`. Passing `--remote-debugging-port=0` hides the port inside MSIX VFS; **must pass explicit `--remote-debugging-port=9333`** (`defaultDebugPort: 9333`). Stop both `ChatGPT.exe` and `codex.exe` before relaunching.
-- **DeepSeek Harness (`DeepSeek Harness.exe`):** Loads `dsh-app://app/` with Vite hashed CSS module classes (`_frame`, `_centerCol`, `_emptyTabHost`, `_composerSeat`, `_scrollBody`, `_sidebarCol`, `_card`). Custom `*-app://` schemes are whitelisted in `isEligibleTarget`.
-- **OpenCode (`OpenCode.exe`):** Loads `oc://renderer/index.html` with `.bg-v2-background-bg-deep`, `.bg-v2-background-bg-base`, `[data-component="tabs"]`, and `form[class*="prompt-input"]`.
-- **Hermes (`Hermes.exe`):** Applies `oklab` background on `body` + onboarding overlay `[data-glass-opaque]`. Overridden via higher-specificity rules and `--translucency-glass-keep: 18%`.
-- **Kimi (`kimi.com`):** `.app` carries class `has-sidebar`, so NEVER match `[class*="sidebar"]` generically for Kimi — only match `.sidebar`, `.next-sidebar`, and `aside`. Clear `.main`, `.layout-content`, and `.chat-editor-input-wrap`.
-- **Ollama (`ollama app.exe`):** Uses `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9229`. Note: Go/Wails single-instance initialization can fail if invoked from non-interactive sandboxed subprocesses (`"Failed to start: Unable to init instance: Unspecified error"` in `%LOCALAPPDATA%\Ollama\app.log`); test/launch Ollama from an interactive Windows desktop session or patched Start Menu shortcut.
-- **Windows AppExecutionAlias (`WindowsApps\*.exe`):** `fs.existsSync` returns `false` on MSIX reparse points; `resolvePlatformExecutable()` falls back to `fs.lstatSync()`.
-- **Windows Job Objects in Automated Shells:** Any daemon started from a transient agent `run_command` terminates if the task/job exits. Normal user execution (`PrismDeck.exe`, `start-prismdeck-silent.vbs`, `HKCU\...\Run\PrismDeck`) runs persistently outside job objects.
+```text
+User double-clicks PrismDeck.exe (or Windows Startup runs start-prismdeck-silent.vbs)
+  │
+  ├─► C# 5 Native Host (src/desktop/native-app.mjs -> dist/PrismDeck.exe)
+  │     ├─ Calls EnsureBackend(): spawns hidden `node.exe cli/studio.mjs --port 19430` if down
+  │     ├─ Single-instance Mutex (`Local\PrismDeckStudioSingleInstance`) + AllowSetForegroundWindow(-1)
+  │     ├─ Initializes Edge WebView2 pointed at `http://127.0.0.1:19430/?desktop=1`
+  │     └─ Creates System Tray NotifyIcon (Open Studio / Sync Dashboards / Quit Completely)
+  │          └─ On X close (if closeDaemonOnExit == false): hides to Tray & Background
+  │
+  └─► Background Daemon (cli/studio.mjs -> sidecars/daemon/main.mjs)
+        ├─ ConfigStore (src/config/store.mjs) ◄──► .prismdeck-data/config.json + custom.css
+        ├─ WallpaperVault (src/wallpaper/vault.mjs) ◄──► .prismdeck-data/wallpapers/ + vault.json
+        ├─ PrismServer (src/server/http-server.mjs) on 127.0.0.1:19430
+        │     ├─ Serves Studio SPA (`studio/`), 206 Range media streams, SSE `/api/events`
+        │     └─ Compiles CSS via `src/themes/compiler.mjs` + `platform-rules.mjs`
+        └─ Discovery + Injection Loop:
+              ├─ transport.mjs scans:
+              │    1. All Electron `DevToolsActivePort` files + MSIX VFS globs
+              │    2. `.prismdeck-data/web-profiles/<platform>/DevToolsActivePort` (Edge/Chrome Glass)
+              │    3. Known fixed ports (`9229` Ollama WebView2, `9333` ChatGPT/Codex MSIX)
+              ├─ injector.mjs maintains WebSocket CDP connections:
+              │    ├─ Installs `Page.addScriptToEvaluateOnNewDocument` so navigations stay styled
+              │    ├─ Sends `runtimeJs` (`src/runtime/prism-runtime.js`) + `runtimePayload` JSON
+              │    └─ Watches Swarm sidecar iframes separately with `compileSwarmCss`
+              └─ In-Page Runtime (`src/runtime/prism-runtime.js`):
+                   ├─ Strictly Trusted-Types-safe DOM creation (ZERO innerHTML)
+                   ├─ Sets `data-prismdeck="on"`, `data-prismdeck-wallpaper="on"`, `data-prism-platform="<id>"`
+                   ├─ Fetches media as `blob:` URL (bypasses strict app CSPs like `dsh-app://`, `oc://`, `app://`)
+                   ├─ Renders `#prismdeck-wallpaper-root` (`z-index: -1`: aura + media + brightness/matte scrim)
+                   └─ Renders Shadow DOM floating Orb + Quick Drawer (`Ctrl+Shift+Alt+P`)
+
+Web Browsers (Chrome/Edge tabs) without `--remote-debugging-port`:
+  └─► Companion MV3 Extension (`extension/background.js` + `content.js`)
+        ├─ Polls `/api/runtime/payload` & listens via background relay
+        └─ Converts wallpaper media to `data:` URLs in the service worker to bypass page CSP
+```
 
 ---
 
-## 5. Current Verified State & Session Log
+## 4. Complete Repository File Map
 
-### Session History
-- **Commits `8b2638a` -> `4b4c81a` -> `bb7e921`:** Scaffolded PrismDeck v2.0.0 repo, core config/theme/CDP/vault/server/extension/C# host modules, README, Windows autostart & shortcut backups, Monaco/VSCode transparency, 14 unit tests passing.
-- **Commit `15ca335`:** Fixed custom Electron `dsh-app://` scheme CDP targeting, DeepSeek Harness CSS module transparency, and balanced the Studio `Wallpapers & Acrylic` 3+3 slider grid + ARIA `role="tab"`.
-- **Commit `ff055a9`:** Fixed `PrismDeck.exe` focus activation (`AllowSetForegroundWindow`), excluded `claude` from `--remote-debugging-port` shortcut patching, added Chromium Glass App Mode (`Claude` & `Kimi`), fixed `OpenAI.Codex`/`ChatGPT.exe` `:9333` & `.bg-surface` transparency, fixed `OpenCode`/`Hermes`/`Kimi` opaque wrappers, ran a 60-second multi-platform live mutation stress test (`claude`, `kimi`, `opencode`, `hermes`, `chatgpt`), verified 15/15 unit tests.
-- **Latest Session (2026-11-27 / System Tray Background Mode + Full Theme Tinting + Handoff Creation):**
-  - Added Windows System Tray (`NotifyIcon` + context menu: *Open Studio*, *Sync Dashboards*, *Quit Completely*) and minimize-to-background-tray behavior on window close (`closeDaemonOnExit: false` default) in `src/desktop/native-app.mjs` & `src/config/schema.mjs`.
-  - Upgraded `src/themes/compiler.mjs` and `src/themes/platform-rules.mjs` so presets visibly tint scrim gradients, aura radials, scrollbars, selections, ChatGPT/Codex `[class*="bg-background-composer"]` & `[class*="app-shell-main"]`, Claude `--bg-*` variables, and Kimi `.next-sidebar` without blurring the full page (`has-sidebar` fix).
-  - Created this `HANDOFF.md` and linked mandatory handoff instructions in `README.md` and `INSTALL_AGENT.md`.
+| File / Directory | Purpose & Notes |
+| --- | --- |
+| `package.json`, `plugin.json`, `hooks.json` | ESM package (`"type": "module"`), plugin descriptor, hook hooks |
+| `HANDOFF.md`, `AGENTS.md`, `README.md`, `INSTALL_AGENT.md`, `CHANGELOG.md` | Living handoff doc, repo agent rules, README, quick install guide |
+| `install.ps1`, `install.cmd`, `uninstall.ps1`, `uninstall.cmd` | One-click Windows PowerShell/Batch installers & clean restorers |
+| `cli/studio.mjs` | Daemon entrypoint (`--port`, `--open`, `--shutdown`) with non-fatal exception guards |
+| `cli/desktop-app.mjs` | Native exe builder (`--build-only`), shortcut creator, and Studio launcher |
+| `cli/install-plugin.mjs` | Copies plugin to `~/.gemini/config/plugins/prismdeck`, builds `.exe`, patches shortcuts & autostart |
+| `cli/autostart.mjs`, `cli/platforms.mjs`, `cli/inject.mjs`, `cli/remove.mjs` | Windows startup toggle, platform scanner, one-shot injector & cleaner |
+| `sidecars/daemon/main.mjs` | Long-running loop: lockfile, HTTP server, `fs.watch`, CDP burst/steady reconcile |
+| `src/config/paths.mjs`, `schema.mjs`, `store.mjs` | `.prismdeck-data` path resolution, validation, clamping, CSS/font sanitization, atomic JSON writes |
+| `src/platforms/registry.mjs` | Canonical definitions for all 13 platforms (exe paths, globs, MSIX, URL/title matchers, fixed ports) |
+| `src/platforms/detector.mjs` | Exe resolution (`existsSync` + MSIX `lstatSync`), running check, CDP + Chromium Glass App launcher |
+| `src/cdp/transport.mjs` | Target eligibility (`https`, `app://`, `dsh-app://`, `oc://`, `file://`), Swarm target guard, port discovery |
+| `src/cdp/injector.mjs` | WebSocket CDP session manager (`inject`, `reconcile`, `removeFromAllEndpoints`) |
+| `src/themes/presets.mjs` | 18 curated presets (14 dark: `aether-quantum`, `solaris-neon`, `tokyo-night`, `cyberpunk`, etc.; 4 light) |
+| `src/themes/platform-rules.mjs` | Per-platform surface transparency & prompt-bar CSS rules |
+| `src/themes/compiler.mjs` | Theme + wallpaper filter + scrim + search bar + custom CSS compiler (memoized LRU cache) |
+| `src/runtime/prism-runtime.js` | Trusted-Types-safe in-page backdrop, `blob:` loader, and Shadow DOM Quick Panel (`Ctrl+Shift+Alt+P`) |
+| `src/wallpaper/*.mjs` | Vault manager, Windows acrylic wallpaper reader, Wallpaper Engine discovery, Scene `.pkg` extractor, ffmpeg video optimizer |
+| `src/autostart/windows-autostart.mjs` | Registry `HKCU\...\Run`, Startup `.lnk`, VBS launchers, shortcut CDP wrappers + full JSON backup/restore |
+| `src/desktop/icon-gen.mjs`, `native-app.mjs` | Programmatic ICO generator + C# 5 WebView2 + System Tray host |
+| `src/server/http-server.mjs` | Zero-dep HTTP server + SSE + 512 MiB binary upload + 206 streaming |
+| `studio/` (`index.html`, `styles.css`, `i18n.js`, `app.js`) | 5-tab Control Studio (`AI Platforms`, `Search Bar & Themes`, `Wallpapers & Acrylic`, `Custom CSS`, `Startup & Control`) |
+| `extension/` (`manifest.json`, `background.js`, `content.js`, `popup.*`) | MV3 companion browser extension |
+| `test/*.test.mjs` | `node --test` unit/integration suite (`npm test`) |
+
+**Local Runtime Artifacts (gitignored / not committed):**
+- `.prismdeck-data/` (`config.json`, `custom.css`, `prismdeck.lock`, `desktop-app.pid`, `desktop-window.json`, `backups/autostart-shortcuts.json`, `bin/`, `wallpapers/`, `web-profiles/`, `webview2-profile/`)
+- `dist/PrismDeck.exe`
+- `launch-with-prismdeck.vbs`, `start-prismdeck-silent.vbs`
 
 ---
 
-## 6. Where To Start & Next Priorities
+## 5. HTTP Daemon API Reference (`http://127.0.0.1:19430`)
 
-Run `npm test` (`node --test test/*.test.mjs`) and `npm run studio` (`node cli/studio.mjs --port 19430`) to inspect or extend anything.
+- `GET /`, `/styles.css`, `/app.js`, `/i18n.js`, `/assets/*` — Studio SPA & static assets
+- `GET /api/health` — `{ ok, app, version, pid, port, studioUrl, extensionDir, cdpStatus }`
+- `GET /api/events` — Server-Sent Events (`connected`, `config-updated`, `vault-updated`, `we-updated`)
+- `GET /api/runtime/payload` — Current sanitized config, compiled CSS, vault list, desktop wallpaper status, `runtimeJs`
+- `GET /api/platforms` — Live platform detection status (`cdp-ready`, `running-no-cdp`, `installed`, `web-extension`)
+- `POST /api/platforms/:id/launch` — Launches desktop CDP or Chromium Glass App window (body `{ restart, webMode }`)
+- `POST /api/platforms/:id/toggle` — Enable/pause PrismDeck on a specific platform
+- `PATCH /api/config`, `PUT /api/config` — Deep-merge partial config updates & trigger immediate CDP sync
+- `POST /api/config/reset`, `GET /api/config/export`, `POST /api/config/import`
+- `PUT /api/custom-css` — Save & hot-reload sanitized custom CSS
+- `GET|HEAD /api/desktop-wallpaper` — Serves Windows Desktop Acrylic wallpaper image
+- `GET /api/wallpapers`, `POST /api/wallpapers/upload` (512 MiB raw stream), `POST /api/wallpapers/install`, `GET|HEAD /api/wallpapers/:id/media` (supports `?thumb=1` & HTTP `206` Range), `DELETE /api/wallpapers/:id`, `POST /api/wallpapers/:id/convert-video`
+- `GET|POST /api/we/scan`, `POST /api/we/lookup`, `GET /api/advisor` — Steam Wallpaper Engine & hardware advisor
+- `GET /api/autostart`, `POST /api/autostart/enable`, `POST /api/autostart/disable`
+- `POST /api/cdp/sync`, `POST /api/cdp/burst`, `POST /api/cdp/remove`
+- `POST /api/studio/open`, `POST /api/daemon/shutdown`
 
-**Recommended Next Steps for Future Agents:**
-1. **Interactive Ollama + Open WebUI Verification:** Verify `ollama app.exe` WebView2 CDP attachment on port `9229` from a native interactive Windows desktop session (and optionally parse Ollama's UI server port from `%LOCALAPPDATA%\Ollama\app.log` as a Chromium Glass Window fallback if WebView2 port `9229` is unavailable).
-2. **Claude Logged-In Workspace Selectors:** Verify `claude.ai` logged-in chat/project/artifact selectors (`prose`, artifact drawer, code blocks) after interactive authentication.
-3. **Cursor & Grok Bot Live Visual Audits:** Launch `Cursor.exe` and `Grok Bot.exe` via Studio CDP and inspect computed opaque layers via `Page.captureScreenshot`.
-4. **Per-Platform Theme Overrides:** Extend `schema.mjs` and `compiler.mjs` so users can optionally pin different wallpaper/search-bar presets per platform (e.g., `Tokyo Night` on Codex, `Sakura` on Claude, `Emerald` on DeepSeek).
-5. **Startup Scheduled Task Option:** Optionally expose a Windows Task Scheduler registration helper in `windows-autostart.mjs` alongside `HKCU\...\Run` so elevated/background daemon visibility in Windows Task Manager is even clearer.
+---
+
+## 6. Platform Compatibility Matrix & Critical Engineering Gotchas
+
+| Platform | Transport / Launch Strategy | Verified Selectors & Known Quirks |
+| --- | --- | --- |
+| **Antigravity & Antigravity IDE** | `electron-cdp` (`--remote-debugging-port=0`) | Clears `.monaco-workbench`, `--vscode-editor-background`, `.agy-shell`, `.surface-composer-card`; injects Swarm iframes safely without touching IDE code. |
+| **ChatGPT & OpenAI Codex** | `electron-cdp` (`--remote-debugging-port=9333`) + Web | **Critical:** `OpenAI.Codex` MSIX (`ChatGPT.exe`) loads `app://-/index.html` and stores data under `AppData\Roaming\Codex\web\Codex`. Port `0` fails discovery under MSIX, so fixed port **9333** is required and both `ChatGPT.exe` + `codex.exe` must be stopped before relaunch. Clear `.bg-surface`, `[class*="app-shell-main"]`, `[class*="bg-background-composer"]`; style `[class*="ComposerLayoutBody"]`. |
+| **Claude** | `chromium-glass-app` (`msedge.exe --app=https://claude.ai --remote-debugging-port=0`) + Extension | **Critical:** `Claude.exe` / `claude-desktop.exe` hard-crashes with `"refusing to start — a debugging or network-override switch is present on the command line."` Therefore `blocksRemoteDebugFlag: true` prevents shortcut/CLI flag injection. Auth page in fresh profile may show Cloudflare Turnstile (never automate/bypass — user signs in directly). |
+| **Kimi** | `chromium-glass-app` (`--app=https://kimi.com --remote-debugging-port=0`) + `Kimi.exe` | **Critical:** `.app` has class `has-sidebar`, so NEVER match `[class*="sidebar"]` generically or the whole screen blurs. Target `.sidebar`, `.next-sidebar`, `.main`, `.layout-content`, `.chat-editor-input-wrap`, `.chat-input`. |
+| **DeepSeek Harness** | `electron-cdp` (`dsh-app://app/`) | Custom Vite CSS modules (`_frame`, `_centerCol`, `_emptyTabHost`, `_composerSeat`, `_scrollBody`, `_sidebarCol`, `_card`). `*-app://` whitelisted in `transport.mjs`. |
+| **OpenCode** | `electron-cdp` (`oc://renderer/index.html`) | Clear `.bg-v2-background-bg-deep`, `.bg-v2-background-bg-base`, `[data-component="tabs"]`; note `opencode.exe` CLI binary differs from desktop `OpenCode.exe`. |
+| **Hermes** | `electron-cdp` (`file://...`) | Forces `body` `oklab` background override + clears `[data-glass-opaque]` & `[class*="bg-(--ui-chat-surface-background)"]`. |
+| **Ollama & Open WebUI** | `webview2-cdp` (`9229`) + Extension | Sets `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9229`. **Quirk:** Spawning `ollama app.exe` from non-interactive agent shells can hit Go/Wails `"Failed to start: Unable to init instance: Unspecified error"` (`%LOCALAPPDATA%\Ollama\app.log`); works cleanly from normal interactive Windows desktop / patched Start Menu shortcut. |
+| **Cursor / Grok Bot / Gemini** | `electron-cdp` / `chromium-glass-app` | Registry + selectors wired; Gemini opens via Glass Window `gemini.google.com` or Chrome Extension. |
+
+**Windows & Toolchain Quirks:**
+1. **C# 5 Compiler Constraint:** `.NET Framework 4.x csc.exe` supports C# 5 ONLY. Never use `?.`, `$""`, or `=>` properties in `NATIVE_HOST_CS_SOURCE`.
+2. **MSIX `WindowsApps` Reparse Points:** `fs.existsSync()` returns `false` on `AppExecutionAlias` stubs (`claude-desktop.exe`, `chatgpt-desktop.exe`); `detector.mjs` uses `fs.lstatSync()` fallback and launches via `cmd.exe /c start ""`.
+3. **Background Process Job Objects in Automated Shells:** Commands run inside agent shells get killed when the transient job ends; launching via `explorer.exe` / Windows Startup VBS detaches from agent job objects.
+
+---
+
+## 7. Complete Changelog: What Was Built, Changed, and Removed
+
+### Built From Scratch
+- Complete `PrismDeck` codebase across 65+ files (`package.json`, CLI tools, HTTP/SSE daemon, CDP engine, 18-theme CSS compiler, Trusted-Types runtime, Wallpaper Vault + Desktop Acrylic + Steam Workshop extractor, C# 5 WebView2 + System Tray Windows app, Windows startup/shortcut manager, MV3 extension, PowerShell/Batch installers, and 15 `node:test` tests).
+
+### Changed During Verification & Bugfixing
+- **Git Author Fixed:** Replaced legacy `Feylo` config with `ALLGASSNOBREAKSS <137570698+AllGASSNOBREAKSS@users.noreply.github.com>`.
+- **Named Routes & Vault Methods Reconciled (`http-server.mjs`):** Aligned upload/install/optimize endpoints with actual `WallpaperVault` signatures and `detectHardwareProfile` exports.
+- **Monaco/VSCode Workbench Transparency (`platform-rules.mjs`, `bb7e921`):** Cleared opaque `.monaco-workbench` & `--vscode-*` surfaces for IDE windows without breaking editor text or xterm terminals.
+- **Custom Electron Scheme Targeting & DeepSeek Rules (`transport.mjs`, `platform-rules.mjs`, `15ca335`):** Whitelisted `dsh-app://` and `*-app://` targets, added DeepSeek Harness CSS module rules, and balanced Studio `Wallpapers & Acrylic` sliders into a 3+3 grid with ARIA `role="tab"`.
+- **Multi-Platform Launch & Visibility Fixes (`ff055a9`):**
+  - Added `AllowSetForegroundWindow(-1)` + topmost-toggle focus activation in `PrismDeck.exe`.
+  - Fixed `ChatGPT` / `OpenAI.Codex` via fixed port `9333`, killing both `ChatGPT.exe` + `codex.exe`, `Codex\web\Codex` port path, and `.bg-surface` / `ComposerLayoutBody` rules.
+  - Added **Chromium Glass Window Mode** in `detector.mjs` + `transport.mjs` + `studio/app.js` for `Claude` & `Kimi`.
+  - Cleared blocking layers across `OpenCode`, `Hermes`, `Kimi`, and `Claude`.
+- **Background System Tray & Full Theme Tinting (`4ce678a` & current):**
+  - Added WinForms `NotifyIcon` tray icon + menu in `native-app.mjs`, defaulted `closeDaemonOnExit` to `false` in `schema.mjs` so closing hides PrismDeck to Background + Tray instead of terminating the daemon.
+  - Added preset-tinted scrims, radial auroras, custom scrollbars, selection tint, ChatGPT `bg-background-composer` + `app-shell-main`, and Kimi `.app.has-sidebar` blur fix.
+  - Created `HANDOFF.md` and `AGENTS.md`.
+
+### Deliberately Removed / Excluded (Never Re-Introduce)
+- **Removed any `app.asar` or binary-patching codepaths:** Kept 100% non-destructive CDP + extension injection only.
+- **Excluded `Claude` from `--remote-debugging-port` CLI/shortcut wrapping (`windows-autostart.mjs`, `registry.mjs`):** Prevents crashing native Claude Desktop.
+- **Removed C# 6+ syntax (`?.`)** from `NATIVE_HOST_CS_SOURCE` so `.NET Framework 4.x csc.exe` always builds in <0.3s.
+- **Excluded generated `.vbs` wrappers** (`launch-with-prismdeck.vbs`, `start-prismdeck-silent.vbs`) from git tracking via `.gitignore` because they contain machine-specific paths.
+
+---
+
+## 8. Session Log (Append Every Session)
+
+- **2026-11-27 / 2026-11-28 (Initial Build + Stress Testing + Background Tray + Handoff)** — Author: Antigravity Agent
+  - Commits: `8b2638a`, `5244183`, `4b4c81a`, `bb7e921`, `15ca335`, `ff055a9`, `4ce678a`, plus current comprehensive `HANDOFF.md` & `AGENTS.md` update.
+  - Verified: `npm test` (15/15 passing), `npm run build:desktop` (`dist/PrismDeck.exe` 44,032 bytes), 60-second multi-platform live mutation stress test, live visual CDP screenshots on `ChatGPT/Codex`, `DeepSeek Harness`, `OpenCode`, `Hermes`, `Kimi`, and `Claude`, plus live `Antigravity` (+ Swarm guards) sync.
+  - Known Unverified Gap: `ollama app.exe` WebView2 CDP (`:9229`) failed Go single-instance init inside the non-interactive agent sandbox; needs verification from a direct interactive Windows desktop session.
+
+---
+
+## 9. Current Verified State (As of Latest Update)
+
+- **Tests:** `npm test` -> **15 / 15 passing** (`test/*.test.mjs`).
+- **Desktop Executable:** `dist/PrismDeck.exe` compiled and active (`NotifyIcon` System Tray + WebView2 Studio + single-instance focus restore + background persistence).
+- **Daemon:** Listens on `http://127.0.0.1:19430` with active config `ui.closeDaemonOnExit: false`, `wallpaper.activeId: "__desktop__"`, synced with plugin folder `C:\Users\huzai\.gemini\config\plugins\prismdeck`.
+- **Repo Branch:** `main` (`https://github.com/AllGASSNOBREAKSS/prismdeck`), clean git identity `ALLGASSNOBREAKSS`.
+
+---
+
+## 10. Next Priorities & Agent Session Update Template
+
+### Where Next Agents Should Work Next
+1. **Verify Ollama Desktop (`ollama app.exe`) in Interactive Desktop Session:** Confirm WebView2 exposes `--remote-debugging-port=9229` and optionally add automatic parsing of Ollama's internal UI server port from `%LOCALAPPDATA%\Ollama\app.log` as a Glass Window fallback.
+2. **Test Logged-In `claude.ai` Conversation Views:** Once authenticated past Cloudflare Turnstile in `.prismdeck-data/web-profiles/claude`, inspect message bubbles, artifact side-panels, and code blocks to refine selectors if any opaque backgrounds remain.
+3. **Audit `Cursor.exe`, `Antigravity IDE.exe`, and `Grok Bot.exe` Live Screenshots:** Launch each via Studio and inspect `Page.captureScreenshot` via CDP.
+4. **Per-Platform Independent Theme / Wallpaper Overrides:** Allow pinning distinct presets or opacity/blur levels per AI app while keeping a global default.
+5. **Auto-Start Scheduled Task Enhancement:** Optionally register a Windows Task Scheduler logon task alongside `HKCU\...\Run\PrismDeck` so the daemon is even easier to inspect in Task Manager / Task Scheduler.
+
+### Runbook Commands
+```powershell
+npm test                                    # Run all 15 unit/integration tests
+npm run build:desktop                       # Compile dist/PrismDeck.exe in ~0.2s
+node cli/studio.mjs --port 19430            # Run daemon directly
+node cli/desktop-app.mjs                    # Start daemon (if needed) + open PrismDeck.exe
+node cli/install-plugin.mjs                 # Re-sync plugin, shortcuts, and autostart
+```
+
+### Mandatory Update Template (Copy & Fill When Finishing Your Task)
+```markdown
+- **YYYY-MM-DD (Short Task Title)** — Agent/Author: <name>
+  - **Changed:** <files modified and why>
+  - **Added / Removed:** <new modules/features or removed code>
+  - **Verified:** <exact test counts, live app checks, screenshots/commands run after final edit>
+  - **Open Issues / Next:** <any blockers or next steps discovered>
+```
