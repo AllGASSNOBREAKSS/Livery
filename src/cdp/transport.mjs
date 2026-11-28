@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { resolveDataDir } from '../config/paths.mjs';
 import { buildPlatformDefinitions, identifyPlatformForTarget } from '../platforms/registry.mjs';
 
 export const ALLOWED_CDP_METHODS = new Set([
@@ -133,12 +134,16 @@ function expandWildcardFile(pattern) {
   return roots;
 }
 
-export function getAllPortFileSpecs(env = process.env) {
+export function getAllPortFileSpecs(env = process.env, options = {}) {
   const defs = buildPlatformDefinitions(env);
+  const dataDir = resolveDataDir({ env, dataDir: options.dataDir });
   const specs = [];
   const seen = new Set();
   for (const def of defs) {
     const files = [...(def.activePortFiles || [])];
+    if (def.webAppUrl) {
+      files.push(path.join(dataDir, 'web-profiles', def.id, 'DevToolsActivePort'));
+    }
     for (const glob of def.msixGlobs || []) {
       for (const hit of expandWildcardFile(glob)) {
         files.push(hit);
@@ -217,13 +222,18 @@ export async function discoverAllCdpEndpoints(options = {}) {
     });
   }
 
-  // Check well-known WebView2 CDP ports (e.g. Ollama launched with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS)
+  // Check well-known deterministic CDP ports (e.g. Ollama WebView2 9229 & ChatGPT/Codex MSIX 9333)
   if (options.probeWebView2Ports !== false) {
-    const wvPort = Number(env.PRISMDECK_OLLAMA_CDP_PORT || 9229);
-    if (Number.isInteger(wvPort) && wvPort >= 1024 && !seenPorts.has(wvPort)) {
-      if (await isPortAlive(wvPort, fetchImpl, 300)) {
-        seenPorts.add(wvPort);
-        endpoints.push({ platformId: 'ollama', port: wvPort, source: 'webview2-cdp', filePath: '' });
+    const knownPorts = [
+      { platformId: 'ollama', port: Number(env.PRISMDECK_OLLAMA_CDP_PORT || 9229), source: 'webview2-cdp' },
+      { platformId: 'chatgpt', port: Number(env.PRISMDECK_CHATGPT_CDP_PORT || 9333), source: 'electron-fixed-cdp' },
+    ];
+    for (const kp of knownPorts) {
+      if (Number.isInteger(kp.port) && kp.port >= 1024 && !seenPorts.has(kp.port)) {
+        if (await isPortAlive(kp.port, fetchImpl, options.probeTimeoutMs ?? 300)) {
+          seenPorts.add(kp.port);
+          endpoints.push({ platformId: kp.platformId, port: kp.port, source: kp.source, filePath: '' });
+        }
       }
     }
   }

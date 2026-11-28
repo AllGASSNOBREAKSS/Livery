@@ -63,6 +63,7 @@ export function buildPlatformDefinitions(env = process.env) {
       category: 'both',
       brandColor: '#D97757',
       transport: 'electron-cdp',
+      blocksRemoteDebugFlag: true,
       processNames: ['claude.exe', 'Claude.exe'],
       exeCandidates: [
         path.join(winAppsAlias, 'claude-desktop.exe'),
@@ -78,9 +79,10 @@ export function buildPlatformDefinitions(env = process.env) {
         path.join(home, '.config', 'Claude', 'DevToolsActivePort'),
         path.join(home, 'Library', 'Application Support', 'Claude', 'DevToolsActivePort'),
       ],
-      urlMatchers: [/claude\.ai/i, /^app:\/\/\.?\/?index\.html/i, /claude/i],
+      urlMatchers: [/claude\.ai/i, /^app:\/\/[-.]?\/?index\.html/i, /claude/i],
       titleMatchers: [/\bclaude\b/i],
       webDomains: ['claude.ai'],
+      webAppUrl: 'https://claude.ai',
       defaultDebugPort: null,
     },
     {
@@ -89,7 +91,7 @@ export function buildPlatformDefinitions(env = process.env) {
       category: 'desktop',
       brandColor: '#10A37F',
       transport: 'electron-cdp',
-      processNames: ['Codex.exe', 'codex.exe'],
+      processNames: ['Codex.exe', 'codex.exe', 'ChatGPT.exe'],
       exeCandidates: [
         path.join(localAppData, 'Programs', 'OpenAI', 'Codex', 'Codex.exe'),
         path.join(winAppsAlias, 'chatgpt-desktop.exe'),
@@ -100,13 +102,14 @@ export function buildPlatformDefinitions(env = process.env) {
       msixGlobs: [path.join(localAppData, 'Packages', 'OpenAI.Codex_*', 'LocalCache', 'Roaming', 'Codex', 'DevToolsActivePort')],
       activePortFiles: [
         path.join(appData, 'Codex', 'DevToolsActivePort'),
+        path.join(appData, 'Codex', 'web', 'Codex', 'DevToolsActivePort'),
         path.join(home, '.config', 'Codex', 'DevToolsActivePort'),
         path.join(home, 'Library', 'Application Support', 'Codex', 'DevToolsActivePort'),
       ],
       urlMatchers: [/codex/i, /^app:\/\//i],
       titleMatchers: [/\bcodex\b/i],
       webDomains: [],
-      defaultDebugPort: null,
+      defaultDebugPort: 9333,
     },
     {
       id: 'chatgpt',
@@ -114,7 +117,7 @@ export function buildPlatformDefinitions(env = process.env) {
       category: 'both',
       brandColor: '#10A37F',
       transport: 'electron-cdp',
-      processNames: ['ChatGPT.exe'],
+      processNames: ['ChatGPT.exe', 'Codex.exe', 'codex.exe'],
       exeCandidates: [
         path.join(winAppsAlias, 'chatgpt-desktop.exe'),
         path.join(localAppData, 'Programs', 'ChatGPT', 'ChatGPT.exe'),
@@ -130,12 +133,14 @@ export function buildPlatformDefinitions(env = process.env) {
       activePortFiles: [
         path.join(appData, 'ChatGPT', 'DevToolsActivePort'),
         path.join(appData, 'Codex', 'DevToolsActivePort'),
+        path.join(appData, 'Codex', 'web', 'Codex', 'DevToolsActivePort'),
         path.join(home, 'Library', 'Application Support', 'com.openai.chat', 'DevToolsActivePort'),
       ],
       urlMatchers: [/chatgpt\.com/i, /chat\.openai\.com/i, /^app:\/\//i],
       titleMatchers: [/\bchatgpt\b/i],
       webDomains: ['chatgpt.com', 'chat.openai.com'],
-      defaultDebugPort: null,
+      webAppUrl: 'https://chatgpt.com',
+      defaultDebugPort: 9333,
     },
     {
       id: 'kimi',
@@ -154,6 +159,7 @@ export function buildPlatformDefinitions(env = process.env) {
       urlMatchers: [/kimi\.com/i, /kimi\.moonshot\.cn/i],
       titleMatchers: [/\bkimi\b/i],
       webDomains: ['kimi.com', 'www.kimi.com', 'kimi.moonshot.cn'],
+      webAppUrl: 'https://kimi.com',
       defaultDebugPort: null,
     },
     {
@@ -267,6 +273,7 @@ export function buildPlatformDefinitions(env = process.env) {
       urlMatchers: [/gemini\.google\.com/i, /aistudio\.google\.com/i],
       titleMatchers: [/\bgemini\b/i, /\bgoogle ai studio\b/i],
       webDomains: ['gemini.google.com', 'aistudio.google.com'],
+      webAppUrl: 'https://gemini.google.com',
       defaultDebugPort: null,
     },
     {
@@ -285,6 +292,7 @@ export function buildPlatformDefinitions(env = process.env) {
       urlMatchers: [/grok\.com/i, /grok/i],
       titleMatchers: [/\bgrok\b/i],
       webDomains: ['grok.com'],
+      webAppUrl: 'https://grok.com',
       defaultDebugPort: null,
     },
   ];

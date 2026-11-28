@@ -48,7 +48,17 @@ test('identifyPlatformForTarget resolves platform accurately by URL, title, or p
   assert.equal(identifyPlatformForTarget({ url: 'https://kimi.com/chat', title: 'Kimi' }), 'kimi');
   assert.equal(identifyPlatformForTarget({ url: 'https://claude.ai/new', title: 'Claude' }), 'claude');
   assert.equal(identifyPlatformForTarget({ url: 'app://./index.html', title: 'Codex' }), 'codex');
+  assert.equal(identifyPlatformForTarget({ url: 'app://-/index.html', title: 'ChatGPT' }), 'chatgpt');
   assert.equal(identifyPlatformForTarget({ url: 'dsh-app://app/', title: 'DeepSeek Harness' }), 'deepseek');
   assert.equal(identifyPlatformForTarget({ url: 'http://localhost:3000/', title: 'Open WebUI' }), 'ollama');
   assert.equal(identifyPlatformForTarget({ url: 'app://./index.html', title: 'App', portFile: 'C:\\Users\\x\\AppData\\Roaming\\ai.opencode.desktop\\DevToolsActivePort' }), 'opencode');
+});
+
+test('platform registry configures fixed CDP port for ChatGPT/Codex and Glass web fallback for Claude/Kimi', () => {
+  const byId = Object.fromEntries(PLATFORM_DEFINITIONS.map((p) => [p.id, p]));
+  assert.equal(byId.claude.blocksRemoteDebugFlag, true);
+  assert.equal(byId.claude.webAppUrl, 'https://claude.ai');
+  assert.equal(byId.kimi.webAppUrl, 'https://kimi.com');
+  assert.equal(byId.chatgpt.defaultDebugPort, 9333);
+  assert.equal(byId.codex.defaultDebugPort, 9333);
 });

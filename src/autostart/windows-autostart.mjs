@@ -370,6 +370,7 @@ function writeShortcutBackup(dataDir, backup) {
 function getAllTargetExeNames(env = process.env) {
   const set = new Set();
   for (const def of buildPlatformDefinitions(env)) {
+    if (def.blocksRemoteDebugFlag) continue;
     for (const pn of def.processNames || []) {
       if (pn.toLowerCase().endsWith('.exe')) set.add(pn);
     }

@@ -4,9 +4,28 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { discoverAllCdpEndpoints } from '../cdp/transport.mjs';
+import { resolveDataDir } from '../config/paths.mjs';
 import { buildPlatformDefinitions, getPlatformById } from './registry.mjs';
 
 const execFileAsync = promisify(execFile);
+
+export function findChromiumGlassBrowser(env = process.env) {
+  if (process.platform !== 'win32') return null;
+  const pf86 = env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const pf = env.ProgramFiles || 'C:\\Program Files';
+  const localApp = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const candidates = [
+    path.join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    path.join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    path.join(localApp, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+  ];
+  for (const cand of candidates) {
+    if (cand && fs.existsSync(cand)) return cand;
+  }
+  return null;
+}
 
 function expandGlobSimple(pattern) {
   if (!pattern || !pattern.includes('*')) {
@@ -153,6 +172,8 @@ export async function detectAllPlatforms(options = {}) {
       category: def.category,
       brandColor: def.brandColor,
       transport: def.transport,
+      blocksRemoteDebugFlag: Boolean(def.blocksRemoteDebugFlag),
+      webAppUrl: def.webAppUrl || '',
       installed: Boolean(exePath || def.webDomains.length > 0),
       exePath,
       portFiles,
@@ -167,7 +188,8 @@ export async function detectAllPlatforms(options = {}) {
 
 /**
  * Launches (or relaunches with CDP enabled) a supported AI desktop platform cleanly.
- * Uses official --remote-debugging-port=0 for Electron apps or WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS for Ollama.
+ * Uses official --remote-debugging-port for Electron apps, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS for Ollama,
+ * or a dedicated Chromium Glass App (--app=<url> --remote-debugging-port=0) when native apps block debug flags or are web dashboards.
  */
 export async function launchPlatformWithCdp(platformId, options = {}) {
   const def = getPlatformById(platformId);
@@ -175,6 +197,54 @@ export async function launchPlatformWithCdp(platformId, options = {}) {
     return { ok: false, error: `Unknown platform: ${platformId}` };
   }
   const exePath = resolvePlatformExecutable(def);
+  const useWebGlass =
+    options.webMode === true ||
+    Boolean(def.blocksRemoteDebugFlag && def.webAppUrl) ||
+    (!exePath && Boolean(def.webAppUrl));
+
+  if (useWebGlass && def.webAppUrl) {
+    const browserExe = findChromiumGlassBrowser();
+    if (!browserExe) {
+      return {
+        ok: true,
+        mode: 'web',
+        platformId,
+        url: def.webAppUrl,
+        message: `${def.name} web glass requires Edge/Chrome or the PrismDeck Companion browser extension.`,
+      };
+    }
+    const dataDir = resolveDataDir(options);
+    const profileDir = path.join(dataDir, 'web-profiles', def.id);
+    fs.mkdirSync(profileDir, { recursive: true });
+    const child = spawn(
+      browserExe,
+      [
+        `--app=${def.webAppUrl}`,
+        `--user-data-dir=${profileDir}`,
+        '--remote-debugging-port=0',
+        '--no-first-run',
+        '--no-default-browser-check',
+      ],
+      {
+        cwd: path.dirname(browserExe),
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+      }
+    );
+    child.unref?.();
+    return {
+      ok: true,
+      mode: 'chromium-glass-app',
+      platformId: def.id,
+      name: def.name,
+      url: def.webAppUrl,
+      exePath: browserExe,
+      profileDir,
+      pid: child.pid || null,
+    };
+  }
+
   if (!exePath) {
     if (def.webDomains?.length > 0) {
       return {
@@ -199,7 +269,7 @@ export async function launchPlatformWithCdp(platformId, options = {}) {
         windowsHide: true,
         timeout: 6000,
       });
-      await new Promise((r) => setTimeout(r, 450));
+      await new Promise((r) => setTimeout(r, 550));
     } catch {
       // Non-fatal if process already exited
     }
@@ -210,6 +280,8 @@ export async function launchPlatformWithCdp(platformId, options = {}) {
   if (def.transport === 'webview2-cdp') {
     const port = def.defaultDebugPort || 9229;
     spawnEnv.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${port}`;
+  } else if (def.defaultDebugPort && Number(def.defaultDebugPort) >= 1024) {
+    spawnArgs = [`--remote-debugging-port=${def.defaultDebugPort}`];
   } else {
     spawnArgs = ['--remote-debugging-port=0'];
   }

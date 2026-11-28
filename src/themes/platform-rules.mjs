@@ -83,15 +83,20 @@ html[data-prismdeck="on"][data-prism-platform="cursor"] {
 /* === 2. ChatGPT (chatgpt.com & ChatGPT Desktop) & OpenAI Codex === */
 html[data-prismdeck="on"][data-prism-platform="chatgpt"],
 html[data-prismdeck="on"][data-prism-platform="codex"] {
+  --color-background-surface-primary: transparent !important;
   & body,
   & #__next,
+  & #root,
   & main,
+  & .bg-surface,
+  & [class*="bg-surface"],
   & [class*="bg-token-main-surface-primary"],
   & [class*="bg-token-bg-primary"] {
     background: transparent !important;
     background-color: transparent !important;
   }
   & nav,
+  & aside,
   & [data-testid*="sidebar"],
   & [class*="bg-token-sidebar-surface"] {
     background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
@@ -107,6 +112,7 @@ html[data-prismdeck="on"][data-prism-platform="codex"] {
   & [data-testid="composer-background"],
   & .composer-parent form > div,
   & [class*="bg-token-composer-surface"],
+  & [class*="ComposerLayoutBody"],
   & [role="dialog"] [class*="search"] {
     ${searchBarGlassDecl}
     ${searchBorderCss}
@@ -114,10 +120,12 @@ html[data-prismdeck="on"][data-prism-platform="codex"] {
   }
   & #prompt-textarea,
   & #prompt-textarea p,
-  & [data-testid="composer-background"] textarea {
+  & [data-testid="composer-background"] textarea,
+  & [class*="ComposerLayoutBody"] .ProseMirror {
     background: transparent !important;
     background-color: transparent !important;
   }
+  & [class*="banner-"],
   & [data-message-author-role="user"] > div {
     background: color-mix(in srgb, var(--card) var(--prism-surface-alpha, 40%), transparent) !important;
     ${glassBlurDecl}
@@ -127,12 +135,18 @@ html[data-prismdeck="on"][data-prism-platform="codex"] {
 
 /* === 3. Claude (claude.ai & Claude Desktop) === */
 html[data-prismdeck="on"][data-prism-platform="claude"] {
+  &,
   & body,
   & #__next,
   & main,
+  & .bg-surface-1,
+  & [class*="bg-surface-1"],
+  & footer[class*="bg-surface"],
+  & .min-h-screen,
   & [class*="bg-bg-100"],
   & [class*="bg-bg-000"],
   & [class*="bg-bg-200"] {
+    background: transparent !important;
     background-color: transparent !important;
   }
   & nav,
@@ -145,7 +159,9 @@ html[data-prismdeck="on"][data-prism-platform="claude"] {
   & fieldset,
   & [data-testid="chat-input-ssr"],
   & form > div:has(.ProseMirror),
-  & div:has(> div > .ProseMirror) {
+  & div:has(> div > .ProseMirror),
+  & [class*="bg-surface-1"] form,
+  & main:has(input[type="email"]) > div {
     ${searchBarGlassDecl}
     ${searchBorderCss}
     border-radius: var(--prism-search-radius, 20px) !important;
@@ -159,13 +175,22 @@ html[data-prismdeck="on"][data-prism-platform="claude"] {
 
 /* === 4. Kimi (kimi.com & kimi.moonshot.cn) === */
 html[data-prismdeck="on"][data-prism-platform="kimi"] {
+  &,
   & body,
   & #app,
   & #root,
   & main,
+  & .app,
+  & .main,
+  & .layout-content,
+  & .chat-page,
+  & .chat-editor,
+  & .chat-editor-input-wrap,
+  & [class*="home-editor"],
   & [class*="mainContent"],
   & [class*="chat-container"],
-  & [class*="chatWrapper"] {
+  & [class*="chatWrapper"],
+  & [class*="home-container"] {
     background: transparent !important;
     background-color: transparent !important;
   }
@@ -177,18 +202,23 @@ html[data-prismdeck="on"][data-prism-platform="kimi"] {
     background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
     ${glassBlurDecl}
   }
-  & [class*="chat-input"],
-  & [class*="chatInput"],
-  & [class*="editor-container"],
+  & .chat-input,
+  & .chat-input-box,
   & [class*="input-box"],
   & [class*="search-bar"] {
     ${searchBarGlassDecl}
     ${searchBorderCss}
     border-radius: var(--prism-search-radius, 20px) !important;
   }
-  & [class*="chat-input"] textarea,
-  & [class*="chat-input"] [contenteditable="true"] {
+  & .chat-input-editor,
+  & .chat-input-editor-content,
+  & [class*="kimi-scroll-fade"],
+  & .chat-input textarea,
+  & .chat-input [contenteditable="true"] {
     background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
   }
 }
 
@@ -236,10 +266,15 @@ html[data-prismdeck="on"][data-prism-platform="deepseek"] {
 
 /* === 6. OpenCode Desktop & Web === */
 html[data-prismdeck="on"][data-prism-platform="opencode"] {
+  &,
   & body,
   & #root,
   & main,
-  & [data-component="app-shell"] {
+  & [data-component="app-shell"],
+  & [data-component="tabs"],
+  & [data-component="tabs"] > div,
+  & [class*="bg-v2-background-bg-base"],
+  & [class*="bg-v2-background-bg-deep"] {
     background: transparent !important;
     background-color: transparent !important;
   }
@@ -253,13 +288,16 @@ html[data-prismdeck="on"][data-prism-platform="opencode"] {
   & [data-component="prompt"],
   & [data-slot="prompt"],
   & [class*="prompt-container"],
-  & form:has(textarea) {
+  & form[class*="prompt-input"],
+  & form:has(textarea),
+  & form:has([contenteditable="true"]) {
     ${searchBarGlassDecl}
     ${searchBorderCss}
     border-radius: var(--prism-search-radius, 20px) !important;
   }
   & [data-component="prompt"] textarea,
-  & [data-slot="prompt"] textarea {
+  & [data-slot="prompt"] textarea,
+  & form[class*="prompt-input"] [contenteditable="true"] {
     background: transparent !important;
   }
 }
@@ -302,12 +340,27 @@ html[data-prismdeck="on"][data-prism-platform="ollama"] {
 html[data-prismdeck="on"][data-prism-platform="hermes"],
 html[data-prismdeck="on"][data-prism-platform="gemini"],
 html[data-prismdeck="on"][data-prism-platform="grok"] {
+  --translucency-glass-keep: 18% !important;
+  --theme-mix-chrome: 26% !important;
+  --theme-mix-sidebar: 36% !important;
+  --theme-mix-card: 30% !important;
+  --theme-mix-elevated: 34% !important;
+  --theme-mix-bubble: 36% !important;
+  &,
   & body,
+  & body:not(#_),
   & main,
   & #root,
-  & #app {
+  & #app,
+  & [data-glass-opaque],
+  & [class*="bg-(--ui-chat-surface-background)"] {
     background: transparent !important;
     background-color: transparent !important;
+    background-image: none !important;
+  }
+  & [data-glass-opaque] > div {
+    background: color-mix(in srgb, var(--card) 58%, transparent) !important;
+    ${glassBlurDecl}
   }
   & aside,
   & nav,
@@ -317,6 +370,7 @@ html[data-prismdeck="on"][data-prism-platform="grok"] {
   }
   & .input-area-container,
   & rich-textarea,
+  & [class*="composer-surface"],
   & form:has(textarea),
   & form:has([contenteditable="true"]) {
     ${searchBarGlassDecl}

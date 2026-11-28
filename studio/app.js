@@ -206,7 +206,7 @@ function renderPlatformsTab(body) {
         }),
       ]),
       el('div', { style: { marginBottom: '10px' } }, [el('span', { className: badgeClass, textContent: badgeText })]),
-      p.exePath
+      p.exePath && !p.blocksRemoteDebugFlag
         ? el('button', {
             type: 'button',
             className: 'btn btn-primary',
@@ -220,13 +220,33 @@ function renderPlatformsTab(body) {
                   body: JSON.stringify({ restart: true }),
                 });
                 toast(res.ok ? `Launched ${p.name} with PrismDeck CDP.` : res.error);
-                setTimeout(refreshAll, 1400);
+                setTimeout(refreshAll, 1600);
               } catch (err) {
                 toast(err.message);
               }
             },
           })
-        : el('div', { style: { fontSize: '11.5px', color: '#94A3B8' }, textContent: p.webDomains?.join(', ') || 'Desktop app not detected' }),
+        : p.webAppUrl
+          ? el('button', {
+              type: 'button',
+              className: 'btn btn-primary',
+              style: { width: '100%' },
+              textContent: p.cdpPorts?.length ? 'Open New Glass Window' : 'Launch Glass Window',
+              onClick: async () => {
+                try {
+                  const res = await api(`/api/platforms/${encodeURIComponent(p.id)}/launch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ webMode: true }),
+                  });
+                  toast(res.ok ? `Opened ${p.name} in PrismDeck Glass Window.` : (res.error || res.message));
+                  setTimeout(refreshAll, 1600);
+                } catch (err) {
+                  toast(err.message);
+                }
+              },
+            })
+          : el('div', { style: { fontSize: '11.5px', color: '#94A3B8' }, textContent: p.webDomains?.join(', ') || 'Desktop app not detected' }),
     ]);
     grid.appendChild(card);
   }

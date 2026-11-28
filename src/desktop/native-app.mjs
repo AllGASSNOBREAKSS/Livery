@@ -469,7 +469,17 @@ namespace PrismDeckStudio {
       Activated += delegate { NotifyWebViewPosition(); };
       Shown += delegate {
         NativeWin32.ApplyTitlebarTheme(Handle, !_isLightTheme);
-        if (!_opts.SelfTest) WritePidFile();
+        if (!_opts.SelfTest) {
+          WritePidFile();
+          try {
+            NativeWin32.ShowWindow(Handle, 9);
+            TopMost = true;
+            TopMost = false;
+            NativeWin32.BringWindowToTop(Handle);
+            NativeWin32.SetForegroundWindow(Handle);
+            Activate();
+          } catch { }
+        }
         InitializeWebView2();
       };
       FormClosing += delegate {
@@ -535,6 +545,9 @@ namespace PrismDeckStudio {
           NativeWin32.ShowWindow(Handle, NativeWin32.SW_RESTORE);
           WindowState = FormWindowState.Normal;
         }
+        NativeWin32.ShowWindow(Handle, 9);
+        TopMost = true;
+        TopMost = false;
         NativeWin32.BringWindowToTop(Handle);
         NativeWin32.SetForegroundWindow(Handle);
         Activate();
@@ -866,6 +879,7 @@ namespace PrismDeckStudio {
         bool createdNew;
         using (Mutex mutex = new Mutex(true, opts.MutexName, out createdNew)) {
           if (!createdNew) {
+            try { NativeWin32.AllowSetForegroundWindow(-1); } catch { }
             NativeWin32.PostMessage(NativeWin32.HWND_BROADCAST, focusMsg, IntPtr.Zero, IntPtr.Zero);
             return 0;
           }
