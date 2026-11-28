@@ -1,0 +1,32 @@
+{
+  "name": "prismdeck",
+  "version": "2.0.0",
+  "description": "Zero-ASAR futuristic frosted-glass UI, custom wallpaper & Acrylic engine, search/prompt bar transparency studio, and multi-platform live enhancer for Antigravity, Claude, Codex, ChatGPT, Kimi, Ollama, OpenCode, DeepSeek, Hermes & Web AI dashboards.",
+  "type": "module",
+  "license": "GPL-3.0",
+  "homepage": "https://github.com/AllGASSNOBREAKSS/prismdeck#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AllGASSNOBREAKSS/prismdeck.git"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "app": "node cli/desktop-app.mjs",
+    "desktop": "node cli/desktop-app.mjs",
+    "build:desktop": "node cli/desktop-app.mjs --build-only --force",
+    "studio": "node cli/studio.mjs",
+    "daemon": "node sidecars/daemon/main.mjs",
+    "shutdown": "node cli/studio.mjs --shutdown",
+    "inject": "node cli/inject.mjs",
+    "watch": "node cli/inject.mjs --watch",
+    "remove": "node cli/remove.mjs",
+    "install:plugin": "node cli/install-plugin.mjs",
+    "autostart:install": "node cli/autostart.mjs install",
+    "autostart:uninstall": "node cli/autostart.mjs uninstall",
+    "autostart:status": "node cli/autostart.mjs status",
+    "platforms": "node cli/platforms.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

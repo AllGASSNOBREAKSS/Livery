@@ -1,0 +1,11 @@
+{
+  "prismdeck-ensure-daemon": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node cli/autostart.mjs ensure-running --hook-json",
+        "timeout": 5
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "prismdeck",
+  "displayName": "PrismDeck",
+  "version": "2.0.0",
+  "description": "Zero-ASAR futuristic frosted-glass & custom wallpaper enhancer across Antigravity, Claude, Codex, ChatGPT, Kimi, Ollama, OpenCode, DeepSeek, Hermes, and web AI dashboards.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Install PrismDeck automatically using INSTALL_AGENT.md and report the JSON status",
+    "Open PrismDeck Desktop Studio and switch the theme preset to Aether Quantum or Sakura",
+    "Auto-discover my Steam Wallpaper Engine library or upload a local video wallpaper for all AI apps",
+    "Enable silent Windows Auto-Start and check PrismDeck health and connected AI platforms"
+  ]
+}

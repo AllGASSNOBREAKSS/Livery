@@ -1,0 +1,285 @@
+/**
+ * Per-platform CSS surface transparency & search/prompt bar selectors.
+ * Carefully isolates code editors / xterm terminals so readability & GPU perf stay pristine.
+ */
+export function buildPlatformCssRules({ glassBlurDecl, searchBarGlassDecl, searchBorderCss }) {
+  return `
+/* === 1. Antigravity & Antigravity IDE & Cursor === */
+html[data-prismdeck="on"][data-prism-platform="antigravity"],
+html[data-prismdeck="on"][data-prism-platform="antigravity-ide"],
+html[data-prismdeck="on"][data-prism-platform="cursor"] {
+  & .agy-shell,
+  & .agy-inset-shell,
+  & .agy-sheet,
+  & [data-main-content-body],
+  & [data-testid="main-content-body"],
+  & [data-testid="conversation-view"],
+  & [data-ag-atelier-composer-dock="1"] {
+    background: transparent !important;
+  }
+  & [data-testid="conversation-view"]::before,
+  & [data-testid="conversation-view"]::after,
+  & [data-side-panel-body="true"]::before,
+  & [data-side-panel-body="true"]::after {
+    display: none !important;
+  }
+  & [data-testid="conversation-view"] [class*="bg-gradient-to-t"],
+  & [data-testid="conversation-view"] [class*="from-background"] {
+    background: transparent !important;
+  }
+  & aside,
+  & [data-testid="sidebar"],
+  & .bg-sidebar {
+    background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
+    ${glassBlurDecl}
+  }
+  & [data-testid="agent-input-box"]:not(:has(.surface-composer-card)),
+  & .surface-composer-card,
+  & .agy-composer,
+  & [data-testid="user-message-bubble"] {
+    ${searchBarGlassDecl}
+    ${searchBorderCss}
+    border-radius: var(--prism-search-radius, 20px) !important;
+  }
+  & .surface-composer-card > div,
+  & [data-testid="agent-input-box"] [contenteditable="true"],
+  & [data-testid="composer-footer"] {
+    background: transparent !important;
+  }
+}
+
+/* === 2. ChatGPT (chatgpt.com & ChatGPT Desktop) & OpenAI Codex === */
+html[data-prismdeck="on"][data-prism-platform="chatgpt"],
+html[data-prismdeck="on"][data-prism-platform="codex"] {
+  & body,
+  & #__next,
+  & main,
+  & [class*="bg-token-main-surface-primary"],
+  & [class*="bg-token-bg-primary"] {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  & nav,
+  & [data-testid*="sidebar"],
+  & [class*="bg-token-sidebar-surface"] {
+    background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
+    ${glassBlurDecl}
+    border-right: 1px solid var(--glass-border) !important;
+  }
+  & header,
+  & .sticky.top-0 {
+    background: color-mix(in srgb, var(--card) 26%, transparent) !important;
+    ${glassBlurDecl}
+  }
+  & form[data-type="unified-composer"] > div,
+  & [data-testid="composer-background"],
+  & .composer-parent form > div,
+  & [class*="bg-token-composer-surface"],
+  & [role="dialog"] [class*="search"] {
+    ${searchBarGlassDecl}
+    ${searchBorderCss}
+    border-radius: var(--prism-search-radius, 20px) !important;
+  }
+  & #prompt-textarea,
+  & #prompt-textarea p,
+  & [data-testid="composer-background"] textarea {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  & [data-message-author-role="user"] > div {
+    background: color-mix(in srgb, var(--card) var(--prism-surface-alpha, 40%), transparent) !important;
+    ${glassBlurDecl}
+    border: 1px solid var(--glass-border) !important;
+  }
+}
+
+/* === 3. Claude (claude.ai & Claude Desktop) === */
+html[data-prismdeck="on"][data-prism-platform="claude"] {
+  & body,
+  & #__next,
+  & main,
+  & [class*="bg-bg-100"],
+  & [class*="bg-bg-000"],
+  & [class*="bg-bg-200"] {
+    background-color: transparent !important;
+  }
+  & nav,
+  & aside,
+  & [data-testid="sidebar"],
+  & [class*="bg-bg-300"] {
+    background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
+    ${glassBlurDecl}
+  }
+  & fieldset,
+  & [data-testid="chat-input-ssr"],
+  & form > div:has(.ProseMirror),
+  & div:has(> div > .ProseMirror) {
+    ${searchBarGlassDecl}
+    ${searchBorderCss}
+    border-radius: var(--prism-search-radius, 20px) !important;
+  }
+  & .ProseMirror,
+  & div[contenteditable="true"] {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+}
+
+/* === 4. Kimi (kimi.com & kimi.moonshot.cn) === */
+html[data-prismdeck="on"][data-prism-platform="kimi"] {
+  & body,
+  & #app,
+  & #root,
+  & main,
+  & [class*="mainContent"],
+  & [class*="chat-container"],
+  & [class*="chatWrapper"] {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  & aside,
+  & nav,
+  & [class*="sidebar"],
+  & [class*="Sidebar"],
+  & [class*="sider"] {
+    background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
+    ${glassBlurDecl}
+  }
+  & [class*="chat-input"],
+  & [class*="chatInput"],
+  & [class*="editor-container"],
+  & [class*="input-box"],
+  & [class*="search-bar"] {
+    ${searchBarGlassDecl}
+    ${searchBorderCss}
+    border-radius: var(--prism-search-radius, 20px) !important;
+  }
+  & [class*="chat-input"] textarea,
+  & [class*="chat-input"] [contenteditable="true"] {
+    background: transparent !important;
+  }
+}
+
+/* === 5. DeepSeek (chat.deepseek.com & DeepSeek Harness) === */
+html[data-prismdeck="on"][data-prism-platform="deepseek"] {
+  & body,
+  & #root,
+  & #app,
+  & main,
+  & [class*="ds-scroll-area"] {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  & aside,
+  & nav,
+  & [class*="sidebar"],
+  & [class*="ds-sidebar"] {
+    background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
+    ${glassBlurDecl}
+  }
+  & [class*="ds-chat-input"],
+  & [class*="chat-input-box"],
+  & form:has(#chat-input),
+  & div:has(> #chat-input) {
+    ${searchBarGlassDecl}
+    ${searchBorderCss}
+    border-radius: var(--prism-search-radius, 20px) !important;
+  }
+  & #chat-input,
+  & [class*="ds-chat-input"] textarea {
+    background: transparent !important;
+  }
+}
+
+/* === 6. OpenCode Desktop & Web === */
+html[data-prismdeck="on"][data-prism-platform="opencode"] {
+  & body,
+  & #root,
+  & main,
+  & [data-component="app-shell"] {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  & aside,
+  & nav,
+  & [data-component="sidebar"],
+  & [class*="sidebar"] {
+    background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
+    ${glassBlurDecl}
+  }
+  & [data-component="prompt"],
+  & [data-slot="prompt"],
+  & [class*="prompt-container"],
+  & form:has(textarea) {
+    ${searchBarGlassDecl}
+    ${searchBorderCss}
+    border-radius: var(--prism-search-radius, 20px) !important;
+  }
+  & [data-component="prompt"] textarea,
+  & [data-slot="prompt"] textarea {
+    background: transparent !important;
+  }
+}
+
+/* === 7. Ollama Desktop & Open WebUI === */
+html[data-prismdeck="on"][data-prism-platform="ollama"] {
+  & body,
+  & #app,
+  & #root,
+  & main,
+  & [class*="bg-white"],
+  & [class*="dark:bg-gray-900"],
+  & [class*="dark:bg-gray-950"] {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  & #sidebar,
+  & aside,
+  & nav,
+  & [class*="bg-gray-50"] {
+    background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
+    ${glassBlurDecl}
+  }
+  & #chat-input-container,
+  & form:has(#chat-textarea),
+  & form:has(textarea),
+  & [class*="search-input"],
+  & input[type="search"] {
+    ${searchBarGlassDecl}
+    ${searchBorderCss}
+    border-radius: var(--prism-search-radius, 20px) !important;
+  }
+  & #chat-textarea,
+  & form textarea {
+    background: transparent !important;
+  }
+}
+
+/* === 8. Hermes, Gemini, Grok & Universal Search/Prompt Bar Enhancement === */
+html[data-prismdeck="on"][data-prism-platform="hermes"],
+html[data-prismdeck="on"][data-prism-platform="gemini"],
+html[data-prismdeck="on"][data-prism-platform="grok"] {
+  & body,
+  & main,
+  & #root,
+  & #app {
+    background: transparent !important;
+    background-color: transparent !important;
+  }
+  & aside,
+  & nav,
+  & [class*="sidebar"] {
+    background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
+    ${glassBlurDecl}
+  }
+  & .input-area-container,
+  & rich-textarea,
+  & form:has(textarea),
+  & form:has([contenteditable="true"]) {
+    ${searchBarGlassDecl}
+    ${searchBorderCss}
+    border-radius: var(--prism-search-radius, 20px) !important;
+  }
+}
+`;
+}
