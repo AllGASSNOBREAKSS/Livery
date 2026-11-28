@@ -198,27 +198,38 @@ html[data-prismdeck="on"][data-prism-platform="deepseek"] {
   & #root,
   & #app,
   & main,
-  & [class*="ds-scroll-area"] {
+  & [class*="ds-scroll-area"],
+  & [class*="_frame"],
+  & [class*="_centerCol"],
+  & [class*="_emptyTabHost"],
+  & [class*="_composerSeat"],
+  & [class*="_scrollBody"],
+  & [class*="_root"]:has([class*="_composerSeat"], [class*="_scrollBody"]) {
     background: transparent !important;
     background-color: transparent !important;
+    background-image: none !important;
   }
   & aside,
   & nav,
   & [class*="sidebar"],
-  & [class*="ds-sidebar"] {
+  & [class*="ds-sidebar"],
+  & [class*="_sidebarCol"],
+  & [class*="_panelList"] {
     background: color-mix(in srgb, var(--sidebar) var(--prism-sidebar-alpha, 36%), transparent) !important;
     ${glassBlurDecl}
   }
   & [class*="ds-chat-input"],
   & [class*="chat-input-box"],
   & form:has(#chat-input),
-  & div:has(> #chat-input) {
+  & div:has(> #chat-input),
+  & [class*="_card"]:has([class*="_input"], [contenteditable="true"], textarea) {
     ${searchBarGlassDecl}
     ${searchBorderCss}
     border-radius: var(--prism-search-radius, 20px) !important;
   }
   & #chat-input,
-  & [class*="ds-chat-input"] textarea {
+  & [class*="ds-chat-input"] textarea,
+  & [class*="_input"][contenteditable="true"] {
     background: transparent !important;
   }
 }

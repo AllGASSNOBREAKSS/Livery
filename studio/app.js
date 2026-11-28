@@ -84,6 +84,8 @@ function renderSidebar() {
     nav.appendChild(
       el('button', {
         type: 'button',
+        role: 'tab',
+        'aria-selected': state.activeTab === id ? 'true' : 'false',
         className: `nav-btn${state.activeTab === id ? ' active' : ''}`,
         textContent: DICT.en.tabs[id],
         onClick: () => {
@@ -540,8 +542,6 @@ function renderWallpaperTab(body) {
               patchConfig({ wallpaper: { blur: v } });
             },
           }),
-        ]),
-        el('div', {}, [
           makeSlider({
             label: 'Wallpaper Brightness',
             valueText: `${Math.round((wp.brightness ?? 0.96) * 100)}%`,
@@ -554,6 +554,8 @@ function renderWallpaperTab(body) {
               patchConfig({ wallpaper: { brightness: v } });
             },
           }),
+        ]),
+        el('div', {}, [
           makeSlider({
             label: 'Matte Film Overlay',
             valueText: `${Math.round((wp.matte ?? 0.18) * 100)}%`,

@@ -15,7 +15,7 @@ export const ALLOWED_CDP_METHODS = new Set([
  * Filters CDP targets so PrismDeck attaches to supported AI UI windows without
  * ever injecting into DevTools, chrome:// internals, or PrismDeck Studio itself.
  */
-export function isEligibleTarget(target) {
+export function isEligibleTarget(target, options = {}) {
   if (!target || target.type !== 'page' || !target.webSocketDebuggerUrl) return false;
   const url = String(target.url || '').trim();
   const title = String(target.title || '').trim();
@@ -48,12 +48,20 @@ export function isEligibleTarget(target) {
     return false;
   }
 
-  if (lowUrl.startsWith('vscode-file://') || lowUrl.startsWith('app://')) {
+  // Custom Electron app schemes (app://, vscode-file://, dsh-app://, opencode://, etc.)
+  if (
+    lowUrl.startsWith('vscode-file://') ||
+    lowUrl.startsWith('app://') ||
+    lowUrl.startsWith('dsh-app://') ||
+    /^[a-z][a-z0-9+.-]*-app:\/\//i.test(lowUrl) ||
+    (options.platformHint && !lowUrl.startsWith('http://') && !lowUrl.startsWith('https://'))
+  ) {
     return true;
   }
 
   if (lowUrl.startsWith('file://')) {
     return (
+      Boolean(options.platformHint) ||
       /workbench|antigravity|claude|codex|chatgpt|opencode|deepseek|hermes|ollama|cursor/i.test(lowUrl) ||
       /\b(?:antigravity|claude|codex|chatgpt|opencode|deepseek|hermes|ollama|cursor)\b/i.test(title)
     );
@@ -64,13 +72,13 @@ export function isEligibleTarget(target) {
   }
 
   const m = /^(https?):\/\/(127\.0\.0\.1|localhost|\[::1\])(?::(\d+))?(\/[^?#]*)?(?:[?#]|$)/i.exec(url);
-  if (!m) return false;
+  if (!m) return Boolean(options.platformHint);
   const pathname = (m[4] || '/').toLowerCase();
   if (/^\/(?:viewer(?:\/|$)|sandbox(?:\/|$)|stream(?:\/|$)|api(?:\/|$))/.test(pathname)) {
     return false;
   }
   const portNum = Number(m[3] || 0);
-  if ([3000, 4096, 8080, 11434, 11435].includes(portNum)) return true;
+  if (options.platformHint || [3000, 4096, 8080, 9229, 11434, 11435].includes(portNum)) return true;
   if (/\b(?:antigravity|claude|codex|chatgpt|opencode|deepseek|hermes|ollama|open webui)\b/i.test(title)) {
     return true;
   }
@@ -382,7 +390,7 @@ export async function listAllEligibleTargets(port, options = {}) {
     platformId: identifyPlatformForTarget({ ...t, platformHint, portFile: options.filePath || '' }),
   });
   return {
-    pageTargets: targets.filter(isEligibleTarget).map(annotate),
+    pageTargets: targets.filter((t) => isEligibleTarget(t, { platformHint })).map(annotate),
     swarmTargets: targets.filter(isEligibleSwarmTarget).map(annotate),
   };
 }
