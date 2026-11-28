@@ -20,6 +20,7 @@ import { WallpapersView } from "@/views/wallpapers"
 import { AppsView } from "@/views/apps"
 import { PanelView } from "@/views/panel"
 import { SettingsView } from "@/views/settings"
+import { Welcome } from "@/components/welcome"
 import { LabView } from "@/views/lab"
 
 const NAV: { id: View; label: string; icon: typeof LayoutDashboard; key: string }[] = [
@@ -135,6 +136,7 @@ function Shell() {
           </CommandGroup>
         </CommandList>
       </CommandDialog>
+      <Welcome />
       <Toaster position="bottom-right" theme="dark" />
     </div>
   )

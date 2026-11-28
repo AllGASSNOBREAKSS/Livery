@@ -45,6 +45,7 @@ export async function subscribe(refresh: () => void, notice: (message: string) =
     if (closed || next.status !== 'ready') return
     stream = new EventSource(`http://127.0.0.1:${next.port}/api/events?token=${encodeURIComponent(next.token)}`)
     for (const event of ['config', 'hosts', 'surfaces', 'vault', 'we', 'power']) stream.addEventListener(event, refresh)
+    stream.addEventListener('open-studio', () => { if(isTauri()) void invoke('show_window') })
     stream.addEventListener('notice', (e) => { try { notice(JSON.parse((e as MessageEvent).data).message) } catch {} })
     refresh()
   }

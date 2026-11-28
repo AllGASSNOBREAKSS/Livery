@@ -11,9 +11,10 @@ import opencode from "@lobehub/icons-static-svg/icons/opencode.svg?raw"
 import gemini from "@lobehub/icons-static-svg/icons/gemini-color.svg?raw"
 import grok from "@lobehub/icons-static-svg/icons/grok.svg?raw"
 import cursor from "@lobehub/icons-static-svg/icons/cursor.svg?raw"
+import hermes from "@lobehub/icons-static-svg/icons/hermesagent.svg?raw"
 import { cn } from "@/lib/utils"
 
-export const BRAND_SVG: Record<string, string> = { claude, chatgpt: openai, codex, kimi, deepseek, ollama, antigravity, opencode, gemini, grok, cursor }
+export const BRAND_SVG: Record<string, string> = { claude, chatgpt: openai, codex, kimi, deepseek, ollama, antigravity, opencode, gemini, grok, cursor, hermes, "antigravity-ide": antigravity }
 
 const sized = (svg: string) => svg.replace(/height="1em"/, 'height="100%"').replace(/width="1em"/, 'width="100%"')
 

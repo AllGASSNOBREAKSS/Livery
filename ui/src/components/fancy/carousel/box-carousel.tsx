@@ -99,6 +99,7 @@ const MediaRenderer = memo(
     className?: string
     debug?: boolean
   }) => {
+    if (!item) return null
     if (!debug) {
       if (item.type === "video") {
         return (
@@ -724,7 +725,7 @@ const BoxCarousel = forwardRef<BoxCarouselRef, BoxCarouselProps>(
             }
             debug={debug}
           >
-            <MediaRenderer item={items[prevIndex]} debug={debug} />
+            <MediaRenderer item={items[(prevIndex + items.length) % items.length]} debug={debug} />
           </CubeFace>
 
           {/* Second face */}
@@ -737,7 +738,7 @@ const BoxCarousel = forwardRef<BoxCarouselRef, BoxCarouselProps>(
             }
             debug={debug}
           >
-            <MediaRenderer item={items[currentIndex]} debug={debug} />
+            <MediaRenderer item={items[(currentIndex + items.length) % items.length]} debug={debug} />
           </CubeFace>
 
           {/* Third face */}
@@ -750,7 +751,7 @@ const BoxCarousel = forwardRef<BoxCarouselRef, BoxCarouselProps>(
             }
             debug={debug}
           >
-            <MediaRenderer item={items[nextIndex]} debug={debug} />
+            <MediaRenderer item={items[(nextIndex + items.length) % items.length]} debug={debug} />
           </CubeFace>
 
           {/* Fourth face */}
@@ -763,7 +764,7 @@ const BoxCarousel = forwardRef<BoxCarouselRef, BoxCarouselProps>(
             }
             debug={debug}
           >
-            <MediaRenderer item={items[afterNextIndex]} debug={debug} />
+            <MediaRenderer item={items[(afterNextIndex + items.length) % items.length]} debug={debug} />
           </CubeFace>
         </motion.div>
       </div>

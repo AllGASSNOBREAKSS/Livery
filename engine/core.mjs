@@ -153,6 +153,7 @@ export class LiveryEngine {
     if (JSON.stringify(next) === before) return next;
     this.hosts.swarmCss = compileSwarmCss(next);
     this.schedulePush();
+    if (this.targetWatchers && (p.perApp || Object.hasOwn(p, 'enabled'))) this.kick(0);
     this.emit('config', { source });
     return next;
   }
@@ -245,6 +246,7 @@ export class LiveryEngine {
       dim: look.dim / 100,
       effects: look.effects,
       motion: cfg.motion,
+      fullMotion: cfg.settings.fullMotion,
       pauseHidden: cfg.settings.pauseHidden,
       blur: look.blur,
       textRgb: parseColor(look.theme.text) || [255, 255, 255],
@@ -298,6 +300,10 @@ export class LiveryEngine {
     const [kind, a, b] = parts;
     const [w, h] = String(parts[parts.length - 1] || '').split('x').map(Number);
     const size = { width: w || this.screen.w, height: h || this.screen.h };
+    if (kind === 'logo' && /^[a-z0-9-]+$/.test(a)) {
+      const file = path.join(this.res, 'logos', `${a}.svg`);
+      return fs.existsSync(file) ? { filePath: file, mime: 'image/svg+xml' } : null;
+    }
     if (kind === 'font') {
       const file = path.join(this.res, 'fonts', `${a}.woff2`);
       return fs.existsSync(file) ? { filePath: file, mime: 'font/woff2' } : null;
@@ -486,7 +492,13 @@ export class LiveryEngine {
 
   /** Chunked upload from the corner panel; same validation as Studio. */
   async panelUpload(host, msg) {
-    const { id, name, seq, data, done } = msg;
+    const { name, seq, data, done } = msg;
+    const id = msg.uploadId || msg.id;
+    const reply = async (data) => {
+      if (host.extension) return data;
+      await this.hosts.pushData(host, msg.id, data);
+      return data;
+    };
     if (typeof id !== 'string' || typeof name !== 'string') return;
     let up = this.uploads.get(id);
     if (!up) {
@@ -504,14 +516,13 @@ export class LiveryEngine {
         up.next++;
       }
       if (!done) {
-        await this.hosts.pushData(host, `${id}:${seq}`, { ok: true });
-        return;
+        return reply({ ok: true });
       }
       fs.closeSync(up.fd);
       this.uploads.delete(id);
       const item = await this.acceptUpload(up.tmp, name, path.basename(name, path.extname(name)));
       this.applyPatch({ wallpaper: `vault:${item.id}` }, { source: `panel:${host.platformId}` });
-      await this.hosts.pushData(host, id, { ok: true, id: item.id, width: item.width, height: item.height });
+      return reply({ ok: true, id: item.id, width: item.width, height: item.height });
     } catch (err) {
       try {
         fs.closeSync(up.fd);
@@ -524,7 +535,7 @@ export class LiveryEngine {
         // Ignore
       }
       this.uploads.delete(id);
-      await this.hosts.pushData(host, id, { ok: false, error: err.message });
+      return reply({ ok: false, error: err.message });
     }
   }
 
@@ -555,6 +566,7 @@ export class LiveryEngine {
       let status = 'not-installed';
       if (!enabled) status = 'paused';
       else if (mine.length) status = surfaces > 0 ? 'styled' : 'scanning';
+      else if (p.blocksRemoteDebugFlag && p.installed) status = 'native-only';
       else if (p.running && p.transport !== 'browser-extension') status = 'needs-relaunch';
       else if (p.installed) status = 'installed';
       return { id: p.id, name: p.name, status, surfaces, enabled, installed: Boolean(p.installed), running: Boolean(p.running) };

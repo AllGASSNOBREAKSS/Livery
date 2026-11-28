@@ -1,7 +1,7 @@
 import { respond, send } from "./bridge"
 import { blobBegin, blobChunk, blobEnd, blobMissing, ensureFonts, hasBlob, onBlob, removeFonts, revokeAll } from "./blobs"
 import { applyLayers, ensureContrast, removeLayers } from "./layers"
-import { mountPanel, togglePanel, unmountPanel } from "./panel/mount"
+import { mountPanel, togglePanel, unmountPanel, panelStatus } from "./panel/mount"
 import { resetDegraded, startPerf, stopPerf } from "./perf"
 import { rescan, startSmart, stopSmart } from "./smart"
 import type { Payload } from "./types"
@@ -29,9 +29,10 @@ type Api = {
 }
 
 const W = window as unknown as { __LIVERY__?: Api; [k: string]: unknown }
+let lastError = ''
 
 const safe = <A extends unknown[], R>(fn: (...a: A) => R, fallback?: R) => (...a: A): R => {
-  try { return fn(...a) } catch { return fallback as R }
+  try { return fn(...a) } catch (e) { lastError = e instanceof Error ? e.message : String(e); return fallback as R }
 }
 
 function removeLegacy() {
@@ -42,7 +43,7 @@ function removeLegacy() {
     g?.destroy?.()
   } catch { /* ignore */ }
   for (const n of document.querySelectorAll(`[id^="${old}-"]`)) n.remove()
-  const html = document.documentElement
+  let html = document.documentElement
   for (const a of [...html.attributes]) if (a.name.startsWith(`data-${old}`) || a.name.startsWith("data-prism-")) html.removeAttribute(a.name)
 }
 
@@ -56,8 +57,9 @@ function boot() {
   let styleEl: HTMLStyleElement | null = null
   let started = false
   let hostTheme: "light" | "dark" | null = null
+  let settleTimer = 0
 
-  const html = document.documentElement
+  let html = document.documentElement
 
   function detectHostTheme() {
     if (hostTheme) return
@@ -100,10 +102,14 @@ function boot() {
     addEventListener("focus", onFocus)
     addEventListener("blur", onBlur)
     startPerf()
+    // Apps often mount the conversation after their initial shell. Inspect the settled layout
+    // once, instead of relying on a large subtree arriving fully sized in a mutation event.
+    settleTimer = setTimeout(rescan, 900) as unknown as number
     send({ type: "hello", digest, url: location.href.slice(0, 200), screen: { w: screen.width, h: screen.height, dpr: devicePixelRatio || 1 }, hostTheme, focused: document.hasFocus() })
   }
 
   function apply(p: Payload) {
+    html = document.documentElement
     payload = p
     if (!p.enabled) { teardown(); return }
     detectHostTheme()
@@ -152,6 +158,7 @@ function boot() {
     destroy: safe(() => {
       teardown()
       stopPerf()
+      clearTimeout(settleTimer)
       removeEventListener("focus", onFocus)
       removeEventListener("blur", onBlur)
       revokeAll()
@@ -174,9 +181,12 @@ function boot() {
       platform: payload?.platformId,
       roles: document.querySelectorAll("[data-livery-role]").length,
       blur: document.querySelectorAll("[data-livery-blur='1']").length,
+      panel: panelStatus(),
+      error: lastError || null,
     }), {}),
   }
   W.__LIVERY__ = api
 }
 
 try { boot() } catch { /* never break the host */ }
+

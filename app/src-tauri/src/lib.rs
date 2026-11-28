@@ -331,7 +331,12 @@ pub fn run() {
     let log_dir = std::env::var("APPDATA").map(|a| std::path::PathBuf::from(a).join("Livery").join("logs")).unwrap_or_default();
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if args.iter().any(|a| a == "--quit") {
+                let a = app.clone();
+                std::thread::spawn(move || quit(&a));
+            } else { show_main(app); }
+        }))
         .plugin(
             tauri_plugin_log::Builder::new()
                 .clear_targets()
@@ -360,6 +365,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![get_engine, show_window, hide_window, quit_app, get_autostart, set_autostart, check_update, install_update, perf_snapshot])
         .setup(move |app| {
             let handle = app.handle().clone();
+            if std::env::args().any(|a| a == "--quit") { handle.exit(0); return Ok(()); }
             engine::supervise(handle.clone(), eng.clone());
             build_tray(&handle)?;
             if let Err(e) = handle.global_shortcut().register(Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space)) {

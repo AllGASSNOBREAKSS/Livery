@@ -36,7 +36,7 @@ export function WallpapersView() {
   const [drag, setDrag] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const items = WE_ITEMS.filter((w) => filter === "all" || (filter === "ready" ? w.ok : filter === "skipped" ? !w.ok : w.type === filter))
-  const featured = [...WE_ITEMS.filter((w) => w.ok).slice(0, 4), ...BUILTIN.slice(0, 2)].map((w, i) => ({ id: `f${i}`, type: "image" as const, src: w.src, alt: "title" in w ? w.title : w.name }))
+  const featured = [...WE_ITEMS.filter((w) => w.ok).slice(0, 4), ...BUILTIN.slice(0, Math.max(2, 6 - WE_ITEMS.filter(w => w.ok).length))].map((w, i) => ({ id: `f${i}`, type: "image" as const, src: w.src, alt: "title" in w ? w.title : w.name }))
 
   async function add(f: File) { const u = await validateWallpaper(f); if (u) { s.addUpload(u); s.setWallpaper(`vault:${u.id}`) } }
 

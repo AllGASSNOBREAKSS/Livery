@@ -1,19 +1,8 @@
-$ErrorActionPreference = 'Stop'
-$RepoRoot = $PSScriptRoot
-if (-not (Test-Path (Join-Path $RepoRoot 'package.json'))) {
-  $InstallDir = Join-Path $env:LOCALAPPDATA 'Livery'
-  if (-not (Test-Path $InstallDir)) {
-    git clone --depth 1 https://github.com/AllGASSNOBREAKSS/livery.git $InstallDir
-  } else {
-    Push-Location $InstallDir; git pull --ff-only; Pop-Location
-  }
-  $RepoRoot = $InstallDir
-}
-
-Push-Location $RepoRoot
+$ErrorActionPreference='Stop'
+Push-Location $PSScriptRoot
 try {
-  node cli/install-plugin.mjs
-  node cli/desktop-app.mjs
-} finally {
-  Pop-Location
-}
+  npm run release:local
+  if($LASTEXITCODE -ne 0){throw 'Build failed'}
+  $installer=Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'app\src-tauri\target\release\bundle\nsis') -Filter '*-setup.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  Start-Process -FilePath $installer.FullName -Wait
+} finally {Pop-Location}

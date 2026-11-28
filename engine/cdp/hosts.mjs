@@ -150,6 +150,8 @@ export class HostManager {
         }
       });
       await session.send('Runtime.addBinding', { name: BINDING });
+      await session.send('Runtime.enable');
+      await session.send('Page.enable');
       this.hosts.set(key, host);
       await this.push(host, { inject: true });
       this.onChange('attached', host);
@@ -188,6 +190,7 @@ export class HostManager {
       return 'off';
     }
     const serialized = js(payload);
+    inject ||= !host.pushedDigest || host.runtimeVersion !== this.runtimeVersion;
     const digest = digestOf(`${this.runtimeVersion}:${serialized}`);
     const s = host.session;
     if (host.scriptDigest !== digest) {
@@ -197,13 +200,14 @@ export class HostManager {
       host.scriptDigest = digest;
     }
     if (inject) {
-      const state = await this.evaluate(host, `(() => ({ v: window.__LIVERY_VERSION__ || null, d: window.__LIVERY__ ? window.__LIVERY__.digest() : null }))()`);
-      if (!state || state.v !== this.runtimeVersion) {
+      const state = await this.evaluate(host, `(() => ({ active: Boolean(window.__LIVERY__), v: window.__LIVERY_VERSION__ || null, d: window.__LIVERY__ ? window.__LIVERY__.digest() : null }))()`);
+      if (!state?.active || state.v !== this.runtimeVersion) {
         await this.evaluate(host, `${this.runtimeSource()}\n;window.__LIVERY_VERSION__=${js(this.runtimeVersion)};true`);
       } else if (state.d === digest && !force) {
         host.pushedDigest = digest;
         return 'noop';
       }
+      host.runtimeVersion = this.runtimeVersion;
     }
     if (!force && host.pushedDigest === digest) return 'noop';
     await this.evaluate(host, `window.__LIVERY_VERSION__=${js(this.runtimeVersion)};window.__LIVERY__&&window.__LIVERY__.applyUpdate(${serialized},${js(digest)});true`);
@@ -218,7 +222,7 @@ export class HostManager {
 
   async evaluate(host, expression, timeoutMs = 4000) {
     const res = await host.session.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: false }, timeoutMs);
-    if (res?.exceptionDetails) return null;
+    if (res?.exceptionDetails) throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text || 'Runtime evaluation failed');
     return res?.result?.value;
   }
 
@@ -271,7 +275,7 @@ export class HostManager {
       host.screen = msg.screen || null;
       if (msg.digest !== host.pushedDigest) host.pushedDigest = msg.digest || '';
     }
-    if (msg.type === 'surfaces') host.surfaces = msg.counts || null;
+    if (msg.type === 'surfaces') { host.surfaces = { ...msg.counts, blur: msg.blur }; }
     if (msg.type === 'perf') {
       host.perf = msg.perf || null;
       if (typeof msg.perf?.degraded === 'boolean') host.degraded = msg.perf.degraded;
@@ -300,13 +304,14 @@ export class HostManager {
   }
 
   async unstyle(host) {
-    await this.evaluate(host, 'try{window.__LIVERY__&&window.__LIVERY__.destroy()}catch(_){};true').catch(() => {});
+    await this.evaluate(host, 'try{window.__LIVERY__&&window.__LIVERY__.destroy();delete window.__LIVERY_VERSION__}catch(_){};true').catch(() => {});
     if (host.scriptId) {
       await host.session.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: host.scriptId }).catch(() => {});
     }
     host.scriptId = null;
     host.scriptDigest = '';
     host.pushedDigest = '';
+    host.runtimeVersion = '';
   }
 
   /** Removes Livery from every attached page and closes all sessions. */

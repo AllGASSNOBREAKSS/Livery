@@ -176,7 +176,10 @@ function roleRules() {
   const r = (role) => `${P} [data-livery-role="${role}"]`;
   return `
 ${P}, ${P} body { background: transparent !important; background-color: transparent !important; }
-${P} body { color: var(--lv-text); }
+${P} body { color: var(--lv-text); isolation: isolate; }
+${P} body :is(p, li, h1, h2, h3, h4, h5, h6, blockquote, label, textarea, input, [contenteditable="true"])${CODE_EXCLUDE},
+${P} :is([data-livery-role="sidebar"], [data-livery-role="task-panel"], [data-livery-role="header"]) :is(a, span, button:not(:disabled))${CODE_EXCLUDE} { color: var(--lv-text) !important; }
+${P} :is([data-livery-role="sidebar"], [data-livery-role="composer"], [data-livery-role="task-panel"]) { color: var(--lv-text) !important; }
 ${r('app-bg')} { background-color: transparent !important; background-image: none !important; }
 ${r('sidebar')}, ${r('task-panel')} { background: var(--lv-glass) !important; border-color: var(--lv-line) !important; }
 ${r('composer')} { background: var(--lv-glass-strong) !important; border-radius: var(--lv-radius) !important; box-shadow: var(--lv-edge) !important; border-color: var(--lv-line) !important; }

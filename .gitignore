@@ -13,3 +13,6 @@ perf-raw/
 *.key.pub
 .env*
 .cache/
+
+app/src-tauri/resources/companion/
+extension/runtime.js

@@ -46,9 +46,9 @@ export function AppsView() {
     catch(e) { toast.error((e as Error).message) }
     finally { setRescanning(null) }
   }
-  async function launch(a: AppState) {
+  async function launch(a: AppState, webMode = false) {
     if (a.status==='needs-relaunch' && !window.confirm(`This will close ${a.name}. Unsaved drafts may be lost. Relaunch with Livery?`)) return
-    try { await api(`/api/platforms/${a.id}/launch`,'POST',{confirm:true,restart:a.status==='needs-relaunch'}); toast(`Opening ${a.name}`); await s.refresh() }
+    try { await api(`/api/platforms/${a.id}/launch`,'POST',{confirm:true,restart:a.status==='needs-relaunch',webMode}); toast(`Opening ${a.name}`); await s.refresh() }
     catch(e) { toast.error((e as Error).message) }
   }
 
@@ -76,9 +76,10 @@ export function AppsView() {
                       ? <span className="flex items-center gap-2 text-[12px] text-white/70"><Orbit size={16} color="#F5D30A" /> Scanning</span>
                       : a.status === "styled" ? <Badge className="bg-[#F5D30A] text-black">{a.surfaces} surfaces</Badge>
                         : a.status === "paused" ? <Badge variant="outline">Paused</Badge>
-                          : <button onClick={()=>launch(a)}><Badge variant="outline" className="text-white/65">{a.status === "needs-relaunch" ? "Relaunch with Livery" : a.status === "installed" ? "Installed · Open" : "Open Glass window"}</Badge></button>}
+                          : <button onClick={()=>launch(a)}><Badge variant="outline" className="text-white/65">{a.id === "claude" ? "Open installed Claude" : a.status === "needs-relaunch" ? "Relaunch with Livery" : a.status === "installed" ? "Installed · Open" : "Open Glass window"}</Badge></button>}
                   </TableCell>
                   <TableCell>
+                    {a.id === "claude" && <div className="mb-2 text-[11px] text-white/55">Native theming unavailable · <button className="underline" onClick={()=>launch(a,true)}>Open web Glass window</button></div>}
                     <Select value={a.theme} onValueChange={(v) => set(a.id, { theme: v })}>
                       <SelectTrigger size="sm" className="w-[170px]"><SelectValue /></SelectTrigger>
                       <SelectContent><SelectItem value="global">Global theme</SelectItem>{THEMES.map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}</SelectContent>

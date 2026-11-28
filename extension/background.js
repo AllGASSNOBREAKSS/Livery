@@ -1,102 +1,18 @@
-const STUDIO_URL = 'http://127.0.0.1:19430';
-let cachedMediaKey = '';
-let cachedMediaDataUrl = '';
-
-async function blobToDataUrl(blob) {
-  const buf = await blob.arrayBuffer();
-  const bytes = new Uint8Array(buf);
-  let binary = '';
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+const peers=new Set();let streamAbort;
+async function settings(){return chrome.storage.local.get(['pairing'])}
+async function call(path,method='GET',body){const {pairing:p}=await settings();if(!p)throw Error('Pair with Livery Studio first');const r=await fetch(`http://127.0.0.1:${p.port}${path}`,{method,headers:{'X-Livery-Ext':p.key,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});if(!r.ok)throw Error(`Livery returned ${r.status}`);return r}
+async function push(){for(const p of peers)try{p.postMessage({type:'refresh'})}catch{peers.delete(p)}}
+async function events(){streamAbort?.abort();const controller=new AbortController();streamAbort=controller;try{const {pairing:p}=await settings();if(!p)return;const r=await fetch(`http://127.0.0.1:${p.port}/api/ext/events`,{headers:{'X-Livery-Ext':p.key},signal:controller.signal});if(!r.ok)return;const reader=r.body.getReader();while(!controller.signal.aborted){const {done}=await reader.read();if(done)break;await push()}}catch{}}
+chrome.runtime.onConnect.addListener(port=>{peers.add(port);port.onDisconnect.addListener(()=>peers.delete(port));if(peers.size===1)void events()});
+chrome.runtime.onMessage.addListener((message,_sender,reply)=>{(async()=>{
+ if(message.type==='pair'){const m=/^(\d{4,5}):([A-Za-z0-9_-]{24,})$/.exec(message.code.trim());if(!m||+m[1]<19430||+m[1]>19439)throw Error('Copy the pairing code from Livery Settings');const pairing={port:+m[1],key:m[2]};const r=await fetch(`http://127.0.0.1:${pairing.port}/api/ext/pair`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:pairing.key})});if(!r.ok)throw Error('Pairing code was not accepted');await chrome.storage.local.set({pairing});void events();await push();return {ok:true}}
+ if(message.type==='payload')return (await call(`/api/ext/payload?platform=${encodeURIComponent(message.platform)}`)).json();
+ if(message.type==='message'){
+  const msg=message.msg;
+  if(msg.type==='need'){
+   const blobs=[];for(const key of (msg.keys||[]).slice(0,64)){try{const r=await call(`/api/ext/media?key=${encodeURIComponent(key)}`),bytes=new Uint8Array(await r.arrayBuffer());if(bytes.length>96*1048576)continue;const chunks=[];for(let at=0;at<bytes.length;at+=256*1024){let b='';const part=bytes.subarray(at,at+256*1024);for(let i=0;i<part.length;i+=0x8000)b+=String.fromCharCode(...part.subarray(i,i+0x8000));chunks.push(btoa(b))}blobs.push({key,mime:r.headers.get('content-type'),chunks})}catch{blobs.push({key,missing:true})}}return {ok:true,blobs}
   }
-  return `data:${blob.type || 'application/octet-stream'};base64,${btoa(binary)}`;
-}
-
-async function fetchStudioPayload() {
-  const res = await fetch(`${STUDIO_URL}/api/runtime/payload`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const payload = await res.json();
-
-  if (payload?.config?.wallpaper?.enabled) {
-    const activeId = payload.config.wallpaper.activeId;
-    const isDesktop = !activeId || activeId === '__desktop__';
-    let mediaUrl = '';
-    let mediaKey = '';
-
-    if (isDesktop && payload.desktopWallpaper?.available) {
-      mediaKey = `desktop:${payload.desktopWallpaper.versionKey}`;
-      mediaUrl = `${STUDIO_URL}/api/desktop-wallpaper?v=${encodeURIComponent(payload.desktopWallpaper.versionKey)}`;
-    } else if (!isDesktop) {
-      const item = (payload.vault || []).find((w) => w.id === activeId);
-      if (item && item.kind === 'image' && item.mediaRel) {
-        mediaKey = `${item.id}:${item.mediaRel}:${item.sizeBytes || 0}`;
-        mediaUrl = `${STUDIO_URL}/api/wallpapers/${encodeURIComponent(item.id)}/media`;
-      }
-    }
-
-    if (mediaKey && mediaUrl) {
-      if (cachedMediaKey !== mediaKey) {
-        try {
-          const mediaRes = await fetch(mediaUrl);
-          if (mediaRes.ok) {
-            const blob = await mediaRes.blob();
-            if (blob.size <= 12 * 1024 * 1024) {
-              cachedMediaDataUrl = await blobToDataUrl(blob);
-              cachedMediaKey = mediaKey;
-            }
-          }
-        } catch {
-          // Ignore media fetch failure
-        }
-      }
-      if (cachedMediaKey === mediaKey && cachedMediaDataUrl) {
-        payload.inlineMediaDataUrl = cachedMediaDataUrl;
-        payload.inlineMediaKey = cachedMediaKey;
-      }
-    }
-  }
-
-  await chrome.storage.local.set({ liveryPayload: payload, liveryConnected: true });
-  const tabs = await chrome.tabs.query({});
-  for (const tab of tabs) {
-    if (!tab.id) continue;
-    chrome.tabs.sendMessage(tab.id, { type: 'LIVERY_UPDATE', payload }).catch(() => {});
-  }
-  return payload;
-}
-
-async function syncSafely() {
-  try {
-    await fetchStudioPayload();
-  } catch {
-    await chrome.storage.local.set({ liveryConnected: false });
-  }
-}
-
-chrome.runtime.onInstalled.addListener(syncSafely);
-chrome.runtime.onStartup.addListener(syncSafely);
-
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg?.type === 'LIVERY_REQUEST_SYNC') {
-    fetchStudioPayload()
-      .then((payload) => sendResponse({ ok: true, payload }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
-    return true;
-  }
-  if (msg?.type === 'LIVERY_PATCH_CONFIG') {
-    fetch(`${STUDIO_URL}/api/config`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(msg.patch || {}),
-    })
-      .then(() => fetchStudioPayload())
-      .then((payload) => sendResponse({ ok: true, payload }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
-    return true;
-  }
-  return false;
-});
-
-setInterval(syncSafely, 4000);
-syncSafely();
+  const r=await (await call(`/api/ext/message?platform=${encodeURIComponent(message.platform)}`,'POST',{msg})).json();if(msg.type==='patch')await push();return r;
+ }
+ throw Error('Unknown Companion message');
+})().then(reply,e=>reply({ok:false,error:e.message}));return true});

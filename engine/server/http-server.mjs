@@ -447,6 +447,13 @@ export class LiveryServer {
       return this.json(req, res, 200, { ok: true });
     }
     if (!this.extAuthed(req)) return this.json(req, res, 401, { error: 'Not paired' });
+    if (p === '/api/ext/events' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', ...this.cors(req) });
+      res.write('event: connected\ndata: {}\n\n');
+      this.sse.add(res);
+      req.on('close', () => this.sse.delete(res));
+      return;
+    }
     const platformId = String(url.searchParams.get('platform') || '');
     if (p === '/api/ext/payload' && req.method === 'GET') {
       const payload = e.payloadFor({ platformId });
@@ -465,7 +472,11 @@ export class LiveryServer {
     if (p === '/api/ext/message' && req.method === 'POST') {
       const body = await readJson(req);
       const fake = { platformId, key: `ext:${platformId}`, surfaces: null };
-      if (body?.msg && typeof body.msg === 'object' && body.msg.type !== 'upload') e.onHostMessage(fake, body.msg);
+      if (body?.msg?.type === 'upload') {
+        const response = await e.panelUpload({ ...fake, extension: true }, body.msg);
+        return this.json(req, res, 200, { ok: true, response });
+      }
+      if (body?.msg && typeof body.msg === 'object') e.onHostMessage(fake, body.msg);
       return this.json(req, res, 200, { ok: true });
     }
     return this.json(req, res, 404, { error: 'Not Found' });

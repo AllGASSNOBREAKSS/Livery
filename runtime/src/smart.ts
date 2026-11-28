@@ -15,6 +15,8 @@ const ATTR = "data-livery-role"
 const BLUR = "data-livery-blur"
 const SKIP = "pre, code, canvas, video, iframe, .xterm, .monaco-editor .view-lines, svg, #livery-wallpaper, #livery-fx, #livery-panel-host"
 const BLUR_CAP = 3
+let panelOpen = false
+export function reservePanelBlur(open: boolean) { panelOpen = open; report() }
 const SLICE_MS = 8
 const UPSELL_RE = /upgrade|go pro|get plus|try .* free|get pro|subscribe now/i
 const DISCLAIMER_RE = /can make mistakes/i
@@ -205,7 +207,7 @@ function assignBlur() {
       .filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === "fixed")
       .sort((a, b) => area(b) - area(a))
     for (const el of els) {
-      if (pick.length >= BLUR_CAP) break
+      if (pick.length >= BLUR_CAP - (panelOpen ? 1 : 0)) break
       if (pick.some((p) => p.contains(el) || el.contains(p))) continue
       pick.push(el)
       break

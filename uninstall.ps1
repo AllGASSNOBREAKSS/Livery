@@ -1,16 +1,4 @@
-param([switch]$PurgeData)
-$ErrorActionPreference = 'Continue'
-$RepoRoot = $PSScriptRoot
-Push-Location $RepoRoot
-try {
-  node cli/studio.mjs --shutdown --clean 2>$null
-  node cli/autostart.mjs uninstall 2>$null
-  node cli/remove.mjs 2>$null
-  if ($PurgeData) {
-    $dataDir = Join-Path $RepoRoot '.livery-data'
-    if (Test-Path $dataDir) { Remove-Item -Recurse -Force $dataDir }
-  }
-} finally {
-  Pop-Location
-}
-Write-Host "Livery cleanly uninstalled and shortcuts restored."
+$ErrorActionPreference='Stop'
+$uninstaller=Join-Path $env:LOCALAPPDATA 'Programs\Livery\uninstall.exe'
+if(-not (Test-Path -LiteralPath $uninstaller)){$uninstaller=Join-Path $env:LOCALAPPDATA 'Livery\uninstall.exe'}
+if(Test-Path -LiteralPath $uninstaller){Start-Process -FilePath $uninstaller -Wait}else{Write-Host 'Livery is not installed. Open Windows Settings > Apps to inspect other installs.'}

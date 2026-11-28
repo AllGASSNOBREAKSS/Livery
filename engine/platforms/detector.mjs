@@ -174,7 +174,7 @@ export async function detectAllPlatforms(options = {}) {
       transport: def.transport,
       blocksRemoteDebugFlag: Boolean(def.blocksRemoteDebugFlag),
       webAppUrl: def.webAppUrl || '',
-      installed: Boolean(exePath || def.webDomains.length > 0),
+      installed: Boolean(exePath),
       exePath,
       portFiles,
       running: isRunning,
@@ -197,9 +197,15 @@ export async function launchPlatformWithCdp(platformId, options = {}) {
     return { ok: false, error: `Unknown platform: ${platformId}` };
   }
   const exePath = resolvePlatformExecutable(def);
+  if (def.blocksRemoteDebugFlag && options.webMode !== true) {
+    if (!exePath) return { ok: false, error: `${def.name} Desktop is not installed. Choose Open web Glass window explicitly to use the web app.` };
+    // Native Claude must never receive debugging switches, restart requests, or web redirects.
+    const child = spawn(exePath, [], { cwd: path.dirname(exePath), detached: true, stdio: 'ignore', windowsHide: true });
+    child.unref();
+    return { ok: true, mode: 'native-unmodified', platformId, message: 'Opened your installed Claude dashboard. Native Claude does not support runtime theming.' };
+  }
   const useWebGlass =
     options.webMode === true ||
-    Boolean(def.blocksRemoteDebugFlag && def.webAppUrl) ||
     (!exePath && Boolean(def.webAppUrl));
 
   if (useWebGlass && def.webAppUrl) {

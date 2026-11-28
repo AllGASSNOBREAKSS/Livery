@@ -73,3 +73,13 @@ if (!process.argv.includes('--skip-builtin')) {
   }
 }
 console.log(`resources ready in ${path.relative(root, out)}`);
+
+// Official app logos are handed to hosts as blobs, without remote requests or innerHTML.
+const logos = {claude:'claude-color',chatgpt:'openai',codex:'codex-color',kimi:'kimi-color',deepseek:'deepseek-color',ollama:'ollama',antigravity:'antigravity-color','antigravity-ide':'antigravity-color',opencode:'opencode',gemini:'gemini-color',grok:'grok',cursor:'cursor',hermes:'hermesagent'};
+fs.mkdirSync(path.join(out,'logos'),{recursive:true});
+for(const [id,name] of Object.entries(logos)) fs.copyFileSync(path.join(nm,'@lobehub/icons-static-svg/icons',`${name}.svg`),path.join(out,'logos',`${id}.svg`));
+
+fs.copyFileSync(path.join(root,'runtime/dist/livery-runtime.js'),path.join(root,'extension/runtime.js'));
+const companion=path.join(root,'app/src-tauri/resources/companion');
+fs.mkdirSync(companion,{recursive:true});
+for(const f of ['manifest.json','background.js','bridge.js','runtime.js','content.js','popup.html','popup.js'])fs.copyFileSync(path.join(root,'extension',f),path.join(companion,f));

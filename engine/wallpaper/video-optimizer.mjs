@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { VIDEO_PROFILES, resolveVideoProfile } from './resource-advisor.mjs';
 import { decodePngToRgba } from './scene-pkg-extractor.mjs';
 
@@ -32,8 +33,12 @@ export function findFfmpegPath(options = {}) {
   }
 
   let found = '';
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const bundled = [path.join(here, 'bin', 'ffmpeg.exe'), path.resolve(here, '../../app/src-tauri/resources/engine/bin/ffmpeg.exe')].find(p => fs.existsSync(p));
   if (env.LIVERY_FFMPEG && fs.existsSync(env.LIVERY_FFMPEG)) {
     found = env.LIVERY_FFMPEG;
+  } else if (bundled) {
+    found = bundled;
   } else if (process.platform === 'win32') {
     const localApp = env.LOCALAPPDATA || '';
     const wingetCandidate = localApp ? path.join(localApp, 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe') : '';

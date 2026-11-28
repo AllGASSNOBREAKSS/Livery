@@ -43,6 +43,7 @@ export function SettingsView() {
           </div>
         </Panel>
         <Panel title="Performance guard">
+          <Toggle id="full-motion" title="Full genie animation" desc="Expand from the corner mark and funnel back into it, even when Windows reduces motion." on={!!s.settings.fullMotion} change={setting('fullMotion')} />
           <div className="flex flex-col divide-y divide-white/8">
             <Toggle on={s.settings.pauseHidden !== false} change={setting('pauseHidden')} id="pause" title="Pause effects in hidden windows" desc="Stops animation and video when an app is minimised." />
             <Toggle on={s.settings.batterySaver !== false} change={setting('batterySaver')} id="battery" title="Battery saver" desc="On battery: no video wallpapers, blur capped at 12px." />

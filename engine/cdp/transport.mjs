@@ -10,6 +10,7 @@ export const ALLOWED_CDP_METHODS = new Set([
   'Page.enable',
   'Page.captureScreenshot',
   'Runtime.evaluate',
+  'Runtime.enable',
   'Runtime.addBinding',
   'Runtime.removeBinding',
   'Target.setDiscoverTargets',

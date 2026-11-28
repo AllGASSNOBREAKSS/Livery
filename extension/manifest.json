@@ -1,9 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Livery Companion — Multi-AI Glass & Wallpaper Enhancer",
+  "name": "Livery Companion",
   "version": "2.0.0",
   "description": "Live frosted-glass themes, custom image/video wallpapers, and search/prompt bar transparency across ChatGPT, Claude, Kimi, DeepSeek, Ollama/Open WebUI, OpenCode, Gemini & Grok.",
-  "permissions": ["storage"],
+  "permissions": [
+    "storage"
+  ],
   "host_permissions": [
     "http://127.0.0.1/*",
     "http://localhost/*",
@@ -41,7 +43,11 @@
         "http://localhost:4096/*",
         "http://127.0.0.1:4096/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "bridge.js",
+        "runtime.js",
+        "content.js"
+      ],
       "run_at": "document_start"
     }
   ],

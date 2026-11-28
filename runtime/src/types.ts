@@ -42,6 +42,7 @@ export type Payload = {
   dim: number
   effects: { grain: boolean; scanlines: boolean; vignette: boolean; glow: boolean }
   motion: boolean
+  fullMotion?: boolean
   pauseHidden: boolean
   blur: number
   textRgb: RGB

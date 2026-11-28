@@ -9,7 +9,7 @@ import { themeById, type FontId, type Theme } from "@/themes"
 export type View = "studio" | "themes" | "tweaks" | "wallpapers" | "apps" | "panel" | "settings" | "lab"
 
 export type AppId = string
-export type AppState = { id: AppId; name: string; status: "styled" | "scanning" | "not-running" | "paused" | "needs-relaunch" | "installed" | "not-installed" | "running"; surfaces: number; via: string; theme: string; enabled?: boolean; roles?: Record<string, number>; installed?: boolean; running?: boolean }
+export type AppState = { id: AppId; name: string; status: "styled" | "scanning" | "not-running" | "paused" | "native-only" | "needs-relaunch" | "installed" | "not-installed" | "running"; surfaces: number; via: string; theme: string; enabled?: boolean; roles?: Record<string, number>; installed?: boolean; running?: boolean }
 
 export type Tweaks = {
   sidebar: "show" | "auto" | "hidden"
@@ -84,13 +84,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saving = useRef(false)
   const refreshing = useRef(false)
+  const revision = useRef(0)
   const refresh = useCallback(async () => {
     if (refreshing.current) return
     refreshing.current = true
+    const requestedRevision = revision.current
     try {
       const state = await api('/api/state')
       setOnline(true); setError("")
-      if (!saving.current && !Object.keys(pending.current).length) setCfg(state.config)
+      if (requestedRevision === revision.current && !saving.current && !Object.keys(pending.current).length) setCfg(state.config)
       updateApps(state.apps)
       setWe(state.we)
       updateUploads(state.uploads.map((u: any) => ({id:u.id, name:u.name, url:mediaUrl(`thumb:vault:${u.id}`), w:u.width, h:u.height, video:u.kind==='video'})))
@@ -108,7 +110,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     finally { saving.current = false; if (Object.keys(pending.current).length) timer.current = setTimeout(flush, 150); else void refresh() }
   }, [refresh])
   const patch = useCallback((p: Record<string, any>) => {
-    const merge = (a: any, b: any) => ({...a,...b,...(b.tweaks ? {tweaks:{...a.tweaks,...b.tweaks}} : {}),...(b.settings ? {settings:{...a.settings,...b.settings}} : {}),...(b.perApp ? {perApp:{...a.perApp,...b.perApp}} : {})})
+    revision.current++
+    const merge = (a: any, b: any) => ({...a,...b,...(b.tweaks ? {tweaks:{...a.tweaks,...b.tweaks}} : {}),...(b.settings ? {settings:{...a.settings,...b.settings}} : {}),...(b.perApp ? {perApp:Object.fromEntries([...new Set([...Object.keys(a.perApp || {}),...Object.keys(b.perApp)])].map(id=>[id,{...a.perApp?.[id],...b.perApp[id]}]))} : {})})
     setCfg((c: any) => merge(c,p)); pending.current = merge(pending.current,p)
     clearTimeout(timer.current); timer.current = setTimeout(flush,150)
   }, [flush])
