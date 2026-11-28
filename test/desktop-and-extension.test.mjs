@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { ensureStudioIcon } from '../src/desktop/icon-gen.mjs';
-import { buildNativeStudioBinary, detectDesktopCapabilities } from '../src/desktop/native-app.mjs';
+import { ensureStudioIcon } from '../engine/desktop/icon-gen.mjs';
+import { buildNativeStudioBinary, detectDesktopCapabilities } from '../engine/desktop/native-app.mjs';
 
 test('ensureStudioIcon generates a valid multi-size PNG-in-ICO file', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prismdeck-ico-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'livery-ico-'));
   try {
     const out = ensureStudioIcon(tmpDir);
     assert.ok(fs.existsSync(out.iconPath));
@@ -35,7 +35,7 @@ test('MV3 browser extension files are valid and present', () => {
 test('buildNativeStudioBinary compiles valid Windows PE executable when csc.exe is available', { skip: process.platform !== 'win32' }, () => {
   const cap = detectDesktopCapabilities();
   if (!cap.cscAvailable) return;
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prismdeck-bin-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'livery-bin-'));
   try {
     const build = buildNativeStudioBinary({ dataDir: tmpDir, force: true });
     assert.ok(fs.existsSync(build.binaryPath));

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isEligibleSwarmTarget, isEligibleTarget } from '../src/cdp/transport.mjs';
-import { PLATFORM_DEFINITIONS, PLATFORM_IDS, identifyPlatformForTarget } from '../src/platforms/registry.mjs';
+import { isEligibleSwarmTarget, isEligibleTarget } from '../engine/cdp/transport.mjs';
+import { PLATFORM_DEFINITIONS, PLATFORM_IDS, identifyPlatformForTarget } from '../engine/platforms/registry.mjs';
 
 test('platform registry covers all requested AI platforms', () => {
   for (const id of ['antigravity', 'claude', 'codex', 'chatgpt', 'kimi', 'ollama', 'opencode', 'deepseek']) {
@@ -20,7 +20,7 @@ test('isEligibleTarget accepts desktop & web AI windows and rejects Studio and D
     true
   );
   assert.equal(
-    isEligibleTarget({ type: 'page', url: 'http://127.0.0.1:19430/?desktop=1', title: 'PrismDeck', webSocketDebuggerUrl: 'ws://127.0.0.1:9000/3' }),
+    isEligibleTarget({ type: 'page', url: 'http://127.0.0.1:19430/?desktop=1', title: 'Livery', webSocketDebuggerUrl: 'ws://127.0.0.1:9000/3' }),
     false
   );
   assert.equal(

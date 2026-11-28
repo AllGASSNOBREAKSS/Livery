@@ -1,9 +1,9 @@
 $ErrorActionPreference = 'Stop'
 $RepoRoot = $PSScriptRoot
 if (-not (Test-Path (Join-Path $RepoRoot 'package.json'))) {
-  $InstallDir = Join-Path $env:LOCALAPPDATA 'PrismDeck'
+  $InstallDir = Join-Path $env:LOCALAPPDATA 'Livery'
   if (-not (Test-Path $InstallDir)) {
-    git clone --depth 1 https://github.com/AllGASSNOBREAKSS/prismdeck.git $InstallDir
+    git clone --depth 1 https://github.com/AllGASSNOBREAKSS/livery.git $InstallDir
   } else {
     Push-Location $InstallDir; git pull --ff-only; Pop-Location
   }

@@ -12,8 +12,8 @@ import {
   sanitizeCss,
   sanitizeFontStack,
   validateConfig,
-} from '../src/config/schema.mjs';
-import { ConfigStore } from '../src/config/store.mjs';
+} from '../engine/config/schema.mjs';
+import { ConfigStore } from '../engine/config/store.mjs';
 
 test('schema exports 18 presets partitioned into 14 dark and 4 light', () => {
   assert.equal(PRESET_IDS.length, 18);
@@ -54,7 +54,7 @@ test('sanitizeCss and sanitizeFontStack neutralize injection vectors', () => {
 });
 
 test('ConfigStore loads, updates, recovers corrupt JSON, and exports/imports', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prismdeck-cfg-'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'livery-cfg-'));
   try {
     const store = new ConfigStore({ dataDir: tmpDir });
     const first = store.load();

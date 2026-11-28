@@ -1,13 +1,13 @@
 {
-  "name": "prismdeck",
+  "name": "livery",
   "version": "2.0.0",
   "description": "Zero-ASAR futuristic frosted-glass UI, custom wallpaper & Acrylic engine, search/prompt bar transparency studio, and multi-platform live enhancer for Antigravity, Claude, Codex, ChatGPT, Kimi, Ollama, OpenCode, DeepSeek, Hermes & Web AI dashboards.",
   "type": "module",
   "license": "GPL-3.0",
-  "homepage": "https://github.com/AllGASSNOBREAKSS/prismdeck#readme",
+  "homepage": "https://github.com/AllGASSNOBREAKSS/livery#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/AllGASSNOBREAKSS/prismdeck.git"
+    "url": "https://github.com/AllGASSNOBREAKSS/livery.git"
   },
   "engines": {
     "node": ">=22.0.0"

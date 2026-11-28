@@ -3,19 +3,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { ConfigStore } from '../src/config/store.mjs';
-import { PrismServer } from '../src/server/http-server.mjs';
-import { WallpaperVault } from '../src/wallpaper/vault.mjs';
+import { ConfigStore } from '../engine/config/store.mjs';
+import { LiveryServer } from '../engine/server/http-server.mjs';
+import { WallpaperVault } from '../engine/wallpaper/vault.mjs';
 
-test('PrismServer serves Studio, runtime payload, platforms, config PATCH, and 512 MiB upload + 206 Range', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prismdeck-srv-'));
+test('LiveryServer serves Studio, runtime payload, platforms, config PATCH, and 512 MiB upload + 206 Range', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'livery-srv-'));
   const store = new ConfigStore({ dataDir: tmpDir });
   store.load();
   const vault = new WallpaperVault(store.paths.wallpapersDir);
   vault.load();
 
   let shutdownCalled = false;
-  const server = new PrismServer({
+  const server = new LiveryServer({
     store,
     vault,
     onShutdown: () => {
@@ -27,11 +27,11 @@ test('PrismServer serves Studio, runtime payload, platforms, config PATCH, and 5
   try {
     const health = await (await fetch(`${url}/api/health`)).json();
     assert.equal(health.ok, true);
-    assert.equal(health.app, 'prismdeck');
+    assert.equal(health.app, 'livery');
 
     const htmlRes = await fetch(`${url}/`);
     assert.equal(htmlRes.status, 200);
-    assert.ok((await htmlRes.text()).includes('PrismDeck'));
+    assert.ok((await htmlRes.text()).includes('Livery'));
 
     const patched = await (
       await fetch(`${url}/api/config`, {
@@ -41,7 +41,7 @@ test('PrismServer serves Studio, runtime payload, platforms, config PATCH, and 5
       })
     ).json();
     assert.equal(patched.config.searchBar.opacity, 0.22);
-    assert.ok(patched.compiledCss.includes('--prism-search-alpha: 22%'));
+    assert.ok(patched.compiledCss.includes('--livery-search-alpha: 22%'));
 
     // Tiny valid 1x1 PNG upload
     const pngBytes = Buffer.from(

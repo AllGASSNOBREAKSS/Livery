@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "PrismDeck Companion — Multi-AI Glass & Wallpaper Enhancer",
+  "name": "Livery Companion — Multi-AI Glass & Wallpaper Enhancer",
   "version": "2.0.0",
   "description": "Live frosted-glass themes, custom image/video wallpapers, and search/prompt bar transparency across ChatGPT, Claude, Kimi, DeepSeek, Ollama/Open WebUI, OpenCode, Gemini & Grok.",
   "permissions": ["storage"],
@@ -46,7 +46,7 @@
     }
   ],
   "action": {
-    "default_title": "PrismDeck Companion",
+    "default_title": "Livery Companion",
     "default_popup": "popup.html"
   }
 }

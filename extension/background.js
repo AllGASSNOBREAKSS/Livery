@@ -57,11 +57,11 @@ async function fetchStudioPayload() {
     }
   }
 
-  await chrome.storage.local.set({ prismdeckPayload: payload, prismdeckConnected: true });
+  await chrome.storage.local.set({ liveryPayload: payload, liveryConnected: true });
   const tabs = await chrome.tabs.query({});
   for (const tab of tabs) {
     if (!tab.id) continue;
-    chrome.tabs.sendMessage(tab.id, { type: 'PRISMDECK_UPDATE', payload }).catch(() => {});
+    chrome.tabs.sendMessage(tab.id, { type: 'LIVERY_UPDATE', payload }).catch(() => {});
   }
   return payload;
 }
@@ -70,7 +70,7 @@ async function syncSafely() {
   try {
     await fetchStudioPayload();
   } catch {
-    await chrome.storage.local.set({ prismdeckConnected: false });
+    await chrome.storage.local.set({ liveryConnected: false });
   }
 }
 
@@ -78,13 +78,13 @@ chrome.runtime.onInstalled.addListener(syncSafely);
 chrome.runtime.onStartup.addListener(syncSafely);
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg?.type === 'PRISMDECK_REQUEST_SYNC') {
+  if (msg?.type === 'LIVERY_REQUEST_SYNC') {
     fetchStudioPayload()
       .then((payload) => sendResponse({ ok: true, payload }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
-  if (msg?.type === 'PRISMDECK_PATCH_CONFIG') {
+  if (msg?.type === 'LIVERY_PATCH_CONFIG') {
     fetch(`${STUDIO_URL}/api/config`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },

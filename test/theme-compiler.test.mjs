@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_CONFIG } from '../src/config/schema.mjs';
-import { compileSwarmCss, compileThemeCss } from '../src/themes/compiler.mjs';
-import { listPresets } from '../src/themes/presets.mjs';
+import { DEFAULT_CONFIG } from '../engine/config/schema.mjs';
+import { compileSwarmCss, compileThemeCss } from '../engine/themes/compiler.mjs';
+import { listPresets } from '../engine/themes/presets.mjs';
 
 test('compileThemeCss emits searchBar variables, wallpaper backdrop, and all platform selectors', () => {
   const css = compileThemeCss({
@@ -11,16 +11,16 @@ test('compileThemeCss emits searchBar variables, wallpaper backdrop, and all pla
     wallpaper: { ...DEFAULT_CONFIG.wallpaper, enabled: true, opacity: 0.85, blur: 6, dim: 0.25, vignette: 0.3, saturation: 1.2 },
   });
 
-  assert.ok(css.includes('#prismdeck-wallpaper-root'));
-  assert.ok(css.includes('--prism-search-alpha: 28%'));
-  assert.ok(css.includes('--prism-search-blur: 30px'));
-  assert.ok(css.includes('--prism-search-radius: 22px'));
-  assert.ok(css.includes('data-prism-platform="chatgpt"'));
-  assert.ok(css.includes('data-prism-platform="claude"'));
-  assert.ok(css.includes('data-prism-platform="kimi"'));
-  assert.ok(css.includes('data-prism-platform="ollama"'));
-  assert.ok(css.includes('data-prism-platform="opencode"'));
-  assert.ok(css.includes('data-prism-platform="deepseek"'));
+  assert.ok(css.includes('#livery-wallpaper-root'));
+  assert.ok(css.includes('--livery-search-alpha: 28%'));
+  assert.ok(css.includes('--livery-search-blur: 30px'));
+  assert.ok(css.includes('--livery-search-radius: 22px'));
+  assert.ok(css.includes('data-livery-platform="chatgpt"'));
+  assert.ok(css.includes('data-livery-platform="claude"'));
+  assert.ok(css.includes('data-livery-platform="kimi"'));
+  assert.ok(css.includes('data-livery-platform="ollama"'));
+  assert.ok(css.includes('data-livery-platform="opencode"'));
+  assert.ok(css.includes('data-livery-platform="deepseek"'));
 });
 
 test('all 18 presets compile cleanly and compileSwarmCss respects theme.enabled', () => {

@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/prismdeck-logo.svg" alt="PrismDeck" width="440" />
+  <img src="assets/livery-logo.svg" alt="Livery" width="440" />
 </p>
 
-<h1 align="center">PrismDeck</h1>
+<h1 align="center">Livery</h1>
 
 <p align="center">
   <strong>Zero-ASAR</strong> futuristic frosted-glass UI, custom image &amp; video wallpaper engine, blurred Windows <strong>Desktop Acrylic</strong> mode, dedicated <strong>Search &amp; Prompt Bar Transparency Studio</strong>, and live multi-platform enhancer for <strong>Antigravity, Claude, Codex, ChatGPT, Kimi, Ollama, OpenCode, DeepSeek, Hermes &amp; Web AI Dashboards</strong>.
@@ -23,7 +23,7 @@
 
 ## Supported AI Platforms
 
-PrismDeck enhances **desktop AI apps** (via Chromium DevTools Protocol / WebView2 debug ports without modifying binaries or `app.asar`), **Chromium Glass Windows** (`--app` + CDP for web-first or fuse-locked platforms), and **web AI dashboards** (via the bundled **PrismDeck Companion** MV3 browser extension):
+Livery enhances **desktop AI apps** (via Chromium DevTools Protocol / WebView2 debug ports without modifying binaries or `app.asar`), **Chromium Glass Windows** (`--app` + CDP for web-first or fuse-locked platforms), and **web AI dashboards** (via the bundled **Livery Companion** MV3 browser extension):
 
 | Platform | Desktop Support | Web Dashboard Support | Search &amp; Prompt Bar Enhancement |
 | --- | --- | --- | --- |
@@ -48,10 +48,10 @@ PrismDeck enhances **desktop AI apps** (via Chromium DevTools Protocol / WebView
   - **Windows Desktop Wallpaper (Acrylic):** Mirrors and blurs your active Windows desktop wallpaper automatically.
   - **Ambient Aurora Mesh:** Animated holographic aurora gradient backdrop when no custom media is chosen (or layered subtly underneath).
   - **Steam Wallpaper Engine Discovery:** Auto-scans Steam libraries (`libraryfolders.vdf`), Registry, and drives `C:`–`Z:`.
-- **Native Windows Desktop App (`dist/PrismDeck.exe`):** Zero-dependency compiled C# WebView2 host (`csc.exe`) with DWM dark/light titlebar sync and single-instance activation.
+- **Native Windows Desktop App (`dist/Livery.exe`):** Zero-dependency compiled C# WebView2 host (`csc.exe`) with DWM dark/light titlebar sync and single-instance activation.
 - **Startup &amp; Clean Shutdown Lifecycle:**
   - Toggle **Launch automatically on Windows Startup** (silent `wscript.exe` launcher + reversible `.lnk` shortcut backup/restore).
-  - Toggle **Close background daemon on exit** so closing PrismDeck cleanly shuts down the background service when desired.
+  - Toggle **Close background daemon on exit** so closing Livery cleanly shuts down the background service when desired.
 - **In-App Quick Panel (`Ctrl+Shift+Alt+P`):** Floating translucent controls inside every injected desktop app without leaving your chat.
 
 ---
@@ -66,7 +66,7 @@ Or double-click `install.cmd`.
 
 ### 2. Launch Studio &amp; Daemon Manually
 ```bash
-npm run app        # Builds dist/PrismDeck.exe, starts daemon (:19430), opens Studio
+npm run app        # Builds dist/Livery.exe, starts daemon (:19430), opens Studio
 npm run platforms  # Lists detected AI apps & live CDP status
 npm test           # Runs automated test suite
 ```
@@ -75,7 +75,7 @@ npm test           # Runs automated test suite
 1. Open `chrome://extensions` (or `edge://extensions` / `opera://extensions`).
 2. Enable **Developer mode**.
 3. Click **Load unpacked** and select the `extension/` folder inside this repository.
-4. Keep PrismDeck running — open tabs sync automatically!
+4. Keep Livery running — open tabs sync automatically!
 
 ### 4. Clean Uninstall
 Double-click `uninstall.cmd` or run:

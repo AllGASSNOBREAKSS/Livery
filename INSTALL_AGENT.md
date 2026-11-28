@@ -1,4 +1,4 @@
-# Installing PrismDeck via AI Agent
+# Installing Livery via AI Agent
 
 Run the idempotent installer with zero interactive prompts:
 
@@ -14,7 +14,7 @@ node cli/install-plugin.mjs --dry-run
 
 Then verify:
 1. `npm test` passes cleanly.
-2. `dist/PrismDeck.exe` exists and launches the native WebView2 Studio.
+2. `dist/Livery.exe` exists and launches the native WebView2 Studio.
 3. `http://127.0.0.1:19430/api/health` returns `{"ok": true}`.
 
 ## Mandatory Handoff Protocol

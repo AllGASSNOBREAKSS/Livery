@@ -1,5 +1,5 @@
 {
-  "prismdeck-ensure-daemon": {
+  "livery-ensure-daemon": {
     "SessionStart": [
       {
         "type": "command",

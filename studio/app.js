@@ -138,7 +138,7 @@ function renderHeader() {
       onClick: async () => {
         try {
           await api('/api/daemon/shutdown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-          toast('PrismDeck daemon shutting down cleanly.');
+          toast('Livery daemon shutting down cleanly.');
         } catch (err) {
           toast(err.message);
         }
@@ -151,7 +151,7 @@ function renderPlatformsTab(body) {
   body.appendChild(
     el('div', { className: 'card' }, [
       el('div', { className: 'card-title' }, [
-        el('span', { textContent: 'PrismDeck Companion Browser Extension (ChatGPT, Claude, Kimi, DeepSeek, Open WebUI)' }),
+        el('span', { textContent: 'Livery Companion Browser Extension (ChatGPT, Claude, Kimi, DeepSeek, Open WebUI)' }),
         el('button', {
           type: 'button',
           className: 'btn btn-primary',
@@ -193,7 +193,7 @@ function renderPlatformsTab(body) {
         el('input', {
           type: 'checkbox',
           checked: p.enabled ? 'checked' : null,
-          title: 'Enable PrismDeck on this platform',
+          title: 'Enable Livery on this platform',
           onChange: async (e) => {
             await api(`/api/platforms/${encodeURIComponent(p.id)}/toggle`, {
               method: 'POST',
@@ -219,7 +219,7 @@ function renderPlatformsTab(body) {
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ restart: true }),
                 });
-                toast(res.ok ? `Launched ${p.name} with PrismDeck CDP.` : res.error);
+                toast(res.ok ? `Launched ${p.name} with Livery CDP.` : res.error);
                 setTimeout(refreshAll, 1600);
               } catch (err) {
                 toast(err.message);
@@ -239,7 +239,7 @@ function renderPlatformsTab(body) {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ webMode: true }),
                   });
-                  toast(res.ok ? `Opened ${p.name} in PrismDeck Glass Window.` : (res.error || res.message));
+                  toast(res.ok ? `Opened ${p.name} in Livery Glass Window.` : (res.error || res.message));
                   setTimeout(refreshAll, 1600);
                 } catch (err) {
                   toast(err.message);
@@ -712,7 +712,7 @@ function renderLifecycleTab(body) {
       el('div', { className: 'card-title' }, [el('span', { textContent: 'Startup, Shortcuts & Clean Shutdown' })]),
       el('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, [
         el('label', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, [
-          el('span', { textContent: 'Launch PrismDeck automatically on Windows Startup (silent background daemon + CDP launcher)' }),
+          el('span', { textContent: 'Launch Livery automatically on Windows Startup (silent background daemon + CDP launcher)' }),
           el('input', {
             type: 'checkbox',
             checked: auto?.startupRegistered ? 'checked' : null,
@@ -728,7 +728,7 @@ function renderLifecycleTab(body) {
           }),
         ]),
         el('label', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, [
-          el('span', { textContent: 'Close background daemon on window exit (uncheck to keep PrismDeck running in Windows Background & System Tray)' }),
+          el('span', { textContent: 'Close background daemon on window exit (uncheck to keep Livery running in Windows Background & System Tray)' }),
           el('input', {
             type: 'checkbox',
             checked: ui.closeDaemonOnExit ? 'checked' : null,
@@ -745,7 +745,7 @@ function renderLifecycleTab(body) {
             textContent: 'Strip Injected Styles from All Targets',
             onClick: async () => {
               const out = await api('/api/cdp/remove', { method: 'POST' });
-              toast(`Removed PrismDeck from ${out.removed} target(s).`);
+              toast(`Removed Livery from ${out.removed} target(s).`);
             },
           }),
           el('button', {

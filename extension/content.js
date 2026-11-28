@@ -1,7 +1,7 @@
 (function () {
   'use strict';
-  const STYLE_ID = 'prismdeck-theme-css';
-  const WALLPAPER_ID = 'prismdeck-wallpaper-root';
+  const STYLE_ID = 'livery-theme-css';
+  const WALLPAPER_ID = 'livery-wallpaper-root';
   let currentMediaKey = '';
 
   function detectPlatform() {
@@ -23,13 +23,13 @@
     const plat = detectPlatform();
     const enabled = payload.config.platforms?.[plat] !== false;
     const root = document.documentElement;
-    root.setAttribute('data-prism-platform', plat);
+    root.setAttribute('data-livery-platform', plat);
 
-    if (payload.config.theme?.enabled && enabled) root.setAttribute('data-prismdeck', 'on');
-    else root.removeAttribute('data-prismdeck');
+    if (payload.config.theme?.enabled && enabled) root.setAttribute('data-livery', 'on');
+    else root.removeAttribute('data-livery');
 
-    if (payload.config.wallpaper?.enabled && enabled) root.setAttribute('data-prismdeck-wallpaper', 'on');
-    else root.removeAttribute('data-prismdeck-wallpaper');
+    if (payload.config.wallpaper?.enabled && enabled) root.setAttribute('data-livery-wallpaper', 'on');
+    else root.removeAttribute('data-livery-wallpaper');
 
     const host = document.head || document.documentElement;
     if (host) {
@@ -57,9 +57,9 @@
         wpRoot.id = WALLPAPER_ID;
         wpRoot.setAttribute('aria-hidden', 'true');
         const aura = document.createElement('div');
-        aura.className = 'prismdeck-wp-aura';
+        aura.className = 'livery-wp-aura';
         const scrim = document.createElement('div');
-        scrim.className = 'prismdeck-wp-scrim';
+        scrim.className = 'livery-wp-scrim';
         wpRoot.appendChild(aura);
         wpRoot.appendChild(scrim);
         document.body.prepend(wpRoot);
@@ -67,13 +67,13 @@
       const key = payload.inlineMediaKey || 'aura';
       if (currentMediaKey === key) return;
       currentMediaKey = key;
-      for (const old of wpRoot.querySelectorAll('.prismdeck-wp-media')) old.remove();
+      for (const old of wpRoot.querySelectorAll('.livery-wp-media')) old.remove();
       if (payload.inlineMediaDataUrl) {
         const img = document.createElement('img');
-        img.className = 'prismdeck-wp-media';
+        img.className = 'livery-wp-media';
         img.src = payload.inlineMediaDataUrl;
         img.alt = '';
-        const scrim = wpRoot.querySelector('.prismdeck-wp-scrim');
+        const scrim = wpRoot.querySelector('.livery-wp-scrim');
         wpRoot.insertBefore(img, scrim || null);
       }
     };
@@ -82,11 +82,11 @@
     else document.addEventListener('DOMContentLoaded', mountWallpaper, { once: true });
   }
 
-  chrome.storage.local.get(['prismdeckPayload'], (res) => {
-    if (res?.prismdeckPayload) applyPayload(res.prismdeckPayload);
+  chrome.storage.local.get(['liveryPayload'], (res) => {
+    if (res?.liveryPayload) applyPayload(res.liveryPayload);
   });
-  chrome.runtime.sendMessage({ type: 'PRISMDECK_REQUEST_SYNC' }).catch(() => {});
+  chrome.runtime.sendMessage({ type: 'LIVERY_REQUEST_SYNC' }).catch(() => {});
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg?.type === 'PRISMDECK_UPDATE' && msg.payload) applyPayload(msg.payload);
+    if (msg?.type === 'LIVERY_UPDATE' && msg.payload) applyPayload(msg.payload);
   });
 })();

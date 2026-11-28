@@ -16,21 +16,21 @@ function hydrate(payload) {
   wpVal.textContent = `${Math.round(wpOp * 100)}%`;
 }
 
-chrome.runtime.sendMessage({ type: 'PRISMDECK_REQUEST_SYNC' }, (res) => {
+chrome.runtime.sendMessage({ type: 'LIVERY_REQUEST_SYNC' }, (res) => {
   if (res?.ok && res.payload) hydrate(res.payload);
-  else statusPill.textContent = 'Start PrismDeck';
+  else statusPill.textContent = 'Start Livery';
 });
 
 sbSlider.addEventListener('input', () => {
   const v = Number(sbSlider.value);
   sbVal.textContent = `${Math.round(v * 100)}%`;
-  chrome.runtime.sendMessage({ type: 'PRISMDECK_PATCH_CONFIG', patch: { searchBar: { opacity: v } } });
+  chrome.runtime.sendMessage({ type: 'LIVERY_PATCH_CONFIG', patch: { searchBar: { opacity: v } } });
 });
 
 wpSlider.addEventListener('input', () => {
   const v = Number(wpSlider.value);
   wpVal.textContent = `${Math.round(v * 100)}%`;
-  chrome.runtime.sendMessage({ type: 'PRISMDECK_PATCH_CONFIG', patch: { wallpaper: { opacity: v } } });
+  chrome.runtime.sendMessage({ type: 'LIVERY_PATCH_CONFIG', patch: { wallpaper: { opacity: v } } });
 });
 
 document.getElementById('open-studio').addEventListener('click', () => {

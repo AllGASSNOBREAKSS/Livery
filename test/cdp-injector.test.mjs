@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import test from 'node:test';
-import { PrismInjector } from '../src/cdp/injector.mjs';
-import { DEFAULT_CONFIG } from '../src/config/schema.mjs';
-import { compileThemeCss } from '../src/themes/compiler.mjs';
+import { LiveryInjector } from '../engine/cdp/injector.mjs';
+import { DEFAULT_CONFIG } from '../engine/config/schema.mjs';
+import { compileThemeCss } from '../engine/themes/compiler.mjs';
 
 function acceptWs(req, socket) {
   const key = req.headers['sec-websocket-key'];
@@ -71,7 +71,7 @@ function decodeWsFrames(chunk, state) {
   return out;
 }
 
-test('PrismInjector injects, reconciles no-op, and removes cleanly on mock CDP server', async () => {
+test('LiveryInjector injects, reconciles no-op, and removes cleanly on mock CDP server', async () => {
   const commands = [];
   let port = 0;
   const server = http.createServer((req, res) => {
@@ -117,7 +117,7 @@ test('PrismInjector injects, reconciles no-op, and removes cleanly on mock CDP s
           sendWsText(socket, JSON.stringify({ id: msg.id, result: { identifier: 'script-1' } }));
         } else if (msg.method === 'Runtime.evaluate') {
           const expr = String(msg.params?.expression || '');
-          if (expr.includes('window.__PRISMDECK_VERSION__') && expr.includes('has:')) {
+          if (expr.includes('window.__LIVERY_VERSION__') && expr.includes('has:')) {
             sendWsText(
               socket,
               JSON.stringify({
@@ -126,13 +126,13 @@ test('PrismInjector injects, reconciles no-op, and removes cleanly on mock CDP s
               })
             );
           } else {
-            if (expr.includes('__PRISMDECK__') && expr.includes('applyUpdate')) {
-              const m = /window\.__PRISMDECK_DIGEST__\s*=\s*"([^"]+)"/.exec(expr);
+            if (expr.includes('__LIVERY__') && expr.includes('applyUpdate')) {
+              const m = /window\.__LIVERY_DIGEST__\s*=\s*"([^"]+)"/.exec(expr);
               if (m) injectedDigest = m[1];
               injectedPresent = true;
             }
-            if (expr.includes('window.__PRISMDECK_VERSION__ =')) {
-              const vm = /window\.__PRISMDECK_VERSION__\s*=\s*"([^"]+)"/.exec(expr);
+            if (expr.includes('window.__LIVERY_VERSION__ =')) {
+              const vm = /window\.__LIVERY_VERSION__\s*=\s*"([^"]+)"/.exec(expr);
               if (vm) injectedVersion = vm[1];
               injectedPresent = true;
             }
@@ -152,7 +152,7 @@ test('PrismInjector injects, reconciles no-op, and removes cleanly on mock CDP s
   port = server.address().port;
 
   try {
-    const injector = new PrismInjector({
+    const injector = new LiveryInjector({
       desktopWallpaperResolver: () => ({ available: false }),
     });
     const payload = {

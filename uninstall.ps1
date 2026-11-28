@@ -7,10 +7,10 @@ try {
   node cli/autostart.mjs uninstall 2>$null
   node cli/remove.mjs 2>$null
   if ($PurgeData) {
-    $dataDir = Join-Path $RepoRoot '.prismdeck-data'
+    $dataDir = Join-Path $RepoRoot '.livery-data'
     if (Test-Path $dataDir) { Remove-Item -Recurse -Force $dataDir }
   }
 } finally {
   Pop-Location
 }
-Write-Host "PrismDeck cleanly uninstalled and shortcuts restored."
+Write-Host "Livery cleanly uninstalled and shortcuts restored."
