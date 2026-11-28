@@ -231,3 +231,25 @@ node cli/install-plugin.mjs                 # Re-sync plugin, shortcuts, and aut
   - **Verified:** <exact test counts, live app checks, screenshots/commands run after final edit>
   - **Open Issues / Next:** <any blockers or next steps discovered>
 ```
+
+---
+
+## v2 (Livery) Session Log — 2026-11-28 (Claude Code, branch `version-2`)
+
+**Done and verified**
+- M0: `version-2` branch, PRD copied, approved UI unzipped to `ui/` (builds), logos/screens copied.
+- M1: PrismDeck → Livery rename (`git grep -i prismdeck` hits only CHANGELOG + split-string migration shim); engine moved to `engine/`; data dir is `%APPDATA%\Livery` with one-time v1 migration (`engine/config/paths.mjs`).
+- Engine v2: `engine/core.mjs` (LiveryEngine), `engine/cdp/hosts.mjs` (persistent CDP sessions + `livery` binding), `engine/themes/compiler.mjs` (role-based CSS, ≤3 non-nested blur via `[data-livery-blur]`, no animation/filter blur) + `hints.mjs`, `engine/server/http-server.mjs` (bearer token, media key, ext key, origin allowlist), `engine/wallpaper/we.mjs` + `render.mjs` (ffmpeg downscale/pre-blur/re-encode, upload size rules), `engine/main.mjs` (`LIVERY_READY` line, rolling logs, ports 19430–19439).
+- Runtime: `runtime/` TS → `runtime/dist/livery-runtime.js` (6.5 KB gz): Smart Mode, wallpaper/fx layers, contrast scrim, perf guard, blobs/fonts. Corner panel is still a stub (`runtime/src/panel/mount.ts`).
+- Verified live: engine attached to ChatGPT/Codex (9333), tagged 11 surfaces, 2 blur layers, themed correctly (desktop screenshot). `npm test` 27/27.
+- Resources: `node scripts/fetch-ffmpeg.mjs` (ffmpeg 9.1 essentials, SHA256 pinned), `node scripts/prepare-resources.mjs` (runtime, 13 fonts, 6 built-ins at 3840×2160), `node scripts/build-engine.mjs` (engine.cjs + node.exe as livery-engine sidecar).
+- v1 PrismDeck was shut down with the owner's OK.
+
+**Facts found on this PC**: WE workshop folders are empty; `defaultprojects` hold only shader caches; `myprojects\mygoals` has no media → empty state; both installs' config.json point at removed workshop items (stale notice works).
+
+**Next (in order)**
+1. Build Tauri shell: `cd app/src-tauri && cargo build` (lib.rs/engine.rs/win.rs written, never compiled yet). Updater pubkey is in tauri.conf.json; private key at `~/.livery-keys/livery-updater.key` (owner must add as GitHub secret `TAURI_SIGNING_PRIVATE_KEY`; never commit).
+2. Engine `--uninstall-cleanup` mode + one-time v1 autostart/shortcut restore (referenced by `installer-hooks.nsh`).
+3. Wire `ui/src/store.tsx` to the engine API (`/api/state`, SSE `/api/events?token=`, Tauri `get_engine`).
+4. Preact corner panel + genie in `runtime/src/panel/` (M6), extension rebrand + pairing, remove `engine/desktop` C# host and `studio/`.
+5. perf-check.ps1, CI workflows, README, installer + update test, live verification per PRD §14.

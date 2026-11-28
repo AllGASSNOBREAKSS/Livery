@@ -1,0 +1,63 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Livery",
+  "version": "2.0.0",
+  "identifier": "app.livery.studio",
+  "build": {
+    "frontendDist": "../../ui/dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm --prefix ../ui run dev",
+    "beforeBuildCommand": ""
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Livery",
+        "width": 1320,
+        "height": 860,
+        "minWidth": 1100,
+        "minHeight": 720,
+        "decorations": false,
+        "transparent": true,
+        "visible": false,
+        "center": true,
+        "resizable": true,
+        "dragDropEnabled": false,
+        "backgroundColor": "#000000"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob: http://127.0.0.1:* asset: http://asset.localhost; media-src 'self' blob: http://127.0.0.1:*; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
+    "externalBin": ["binaries/livery-engine"],
+    "resources": { "resources/engine/": "engine/" },
+    "createUpdaterArtifacts": true,
+    "publisher": "Livery",
+    "copyright": "GPL-3.0",
+    "shortDescription": "Glass themes for your AI apps",
+    "longDescription": "Livery re-skins Claude, ChatGPT, Codex, Kimi, DeepSeek, Ollama, Antigravity and more with glass themes, tweaks and wallpapers, at runtime only.",
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "displayLanguageSelector": false,
+        "installerHooks": "./installer-hooks.nsh"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE1QjBCQ0IzMjg2N0RDMDIKUldRQzNHY29zN3l3cFlQWThqQTk4NG02MFcxWWlWYm1LQmFTWGpxQWVFclo0b2VRVVBoWHZoK1MK",
+      "endpoints": ["https://github.com/AllGASSNOBREAKSS/prismdeck/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

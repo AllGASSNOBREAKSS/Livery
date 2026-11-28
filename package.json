@@ -7,7 +7,7 @@
   "homepage": "https://github.com/AllGASSNOBREAKSS/prismdeck#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/AllGASSNOBREAKSS/livery.git"
+    "url": "https://github.com/AllGASSNOBREAKSS/prismdeck.git"
   },
   "engines": {
     "node": ">=22.18.0"
@@ -23,5 +23,9 @@
     "test:all": "npm test && npm --prefix runtime test && npm --prefix ui test",
     "tauri": "tauri",
     "release:local": "node scripts/release-local.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "esbuild": "^0.25.12"
   }
 }

@@ -1,0 +1,409 @@
+//! Livery shell: window, tray, single instance, close-to-tray, autostart, hotkey, updater and the
+//! engine sidecar. Everything that themes apps lives in the engine; this process stays small.
+
+mod engine;
+mod win;
+
+use engine::{Engine, SharedEngine};
+use serde::Serialize;
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_updater::UpdaterExt;
+
+const FAVOURITES: [(&str, &str); 8] = [
+    ("clear", "Clear"),
+    ("frost", "Frost"),
+    ("midnight", "Midnight"),
+    ("tokyo", "Tokyo Night"),
+    ("aurora", "Aurora"),
+    ("sunset-drive", "Sunset Drive"),
+    ("paper", "Paper"),
+    ("terminal", "Terminal Green"),
+];
+
+#[derive(Default)]
+struct Shell {
+    pending_update: Mutex<Option<(String, Vec<u8>)>>,
+    perf: Mutex<Option<sysinfo::System>>,
+    paused_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
+}
+
+#[derive(Serialize, Clone)]
+struct UpdateInfo {
+    available: bool,
+    version: String,
+    notes: String,
+    downloaded: bool,
+}
+
+fn engine(app: &AppHandle) -> SharedEngine {
+    app.state::<SharedEngine>().inner().clone()
+}
+
+pub fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+#[tauri::command]
+fn get_engine(app: AppHandle) -> engine::EngineInfo {
+    engine(&app).snapshot()
+}
+
+#[tauri::command]
+fn show_window(app: AppHandle) {
+    show_main(&app);
+}
+
+#[tauri::command]
+fn hide_window(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+}
+
+#[tauri::command]
+async fn quit_app(app: AppHandle) {
+    quit(&app);
+}
+
+#[tauri::command]
+fn get_autostart(app: AppHandle) -> bool {
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let al = app.autolaunch();
+    if enabled { al.enable() } else { al.disable() }.map_err(|e| e.to_string())?;
+    Ok(al.is_enabled().unwrap_or(false))
+}
+
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
+    run_update_check(&app, true).await
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    let pending = app.state::<Shell>().pending_update.lock().unwrap().take();
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?.ok_or("No update available")?;
+    let bytes = match pending {
+        Some((_, b)) => b,
+        None => update.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?,
+    };
+    engine(&app).shutdown(true);
+    update.install(bytes).map_err(|e| e.to_string())?;
+    app.restart();
+}
+
+/// CPU % and memory for the shell, the engine and each running AI app. CPU is measured since the
+/// previous call, so Studio polls it only while the Performance details panel is open.
+#[tauri::command]
+fn perf_snapshot(app: AppHandle) -> serde_json::Value {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+    let shell = app.state::<Shell>();
+    let mut guard = shell.perf.lock().unwrap();
+    let sys = guard.get_or_insert_with(System::new);
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cpu().with_memory());
+    let cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f32;
+    let me = std::process::id();
+    let engine_pid = engine(&app).snapshot().pid;
+    let hosts = ["chatgpt", "codex", "claude", "kimi", "deepseek", "ollama app", "antigravity", "opencode", "msedge", "cursor", "hermes"];
+    let mut out = serde_json::Map::new();
+    let mut apps: std::collections::BTreeMap<String, (f32, u64)> = Default::default();
+    let (mut shell_cpu, mut shell_mem, mut eng_cpu, mut eng_mem) = (0f32, 0u64, 0f32, 0u64);
+    for (pid, p) in sys.processes() {
+        let name = p.name().to_string_lossy().to_lowercase();
+        let pid = pid.as_u32();
+        let cpu = p.cpu_usage() / cpus;
+        let mem = p.memory();
+        let parent = p.parent().map(|x| x.as_u32()).unwrap_or(0);
+        if pid == me || (parent == me && name.starts_with("msedgewebview2")) {
+            shell_cpu += cpu;
+            shell_mem += mem;
+        } else if pid == engine_pid {
+            eng_cpu += cpu;
+            eng_mem += mem;
+        } else if let Some(h) = hosts.iter().find(|h| name.starts_with(*h)) {
+            let e = apps.entry(h.to_string()).or_default();
+            e.0 += cpu;
+            e.1 += mem;
+        }
+    }
+    out.insert("shell".into(), serde_json::json!({ "cpu": shell_cpu, "rssMB": shell_mem / 1_048_576 }));
+    out.insert("engine".into(), serde_json::json!({ "cpu": eng_cpu, "rssMB": eng_mem / 1_048_576 }));
+    out.insert("apps".into(), serde_json::json!(apps.into_iter().map(|(k, (c, m))| serde_json::json!({ "name": k, "cpu": c, "rssMB": m / 1_048_576 })).collect::<Vec<_>>()));
+    serde_json::Value::Object(out)
+}
+
+async fn run_update_check(app: &AppHandle, manual: bool) -> Result<UpdateInfo, String> {
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let update = match updater.check().await {
+        Ok(u) => u,
+        Err(e) => {
+            if manual {
+                return Err(e.to_string());
+            }
+            log::warn!("update check failed: {e}");
+            return Ok(UpdateInfo { available: false, version: String::new(), notes: String::new(), downloaded: false });
+        }
+    };
+    let Some(update) = update else {
+        return Ok(UpdateInfo { available: false, version: String::new(), notes: String::new(), downloaded: false });
+    };
+    let auto = engine(app)
+        .call("GET", "/api/config", None, Duration::from_secs(3))
+        .ok()
+        .and_then(|c| c.pointer("/settings/autoUpdate").and_then(|v| v.as_bool()))
+        .unwrap_or(true);
+    let mut info = UpdateInfo { available: true, version: update.version.clone(), notes: update.body.clone().unwrap_or_default(), downloaded: false };
+    if auto {
+        // Download silently; it installs on the next quit.
+        if let Ok(bytes) = update.download(|_, _| {}, || {}).await {
+            *app.state::<Shell>().pending_update.lock().unwrap() = Some((update.version.clone(), bytes));
+            info.downloaded = true;
+        }
+    }
+    let _ = app.emit("update", info.clone());
+    Ok(info)
+}
+
+fn quit(app: &AppHandle) {
+    log::info!("quit requested");
+    engine(app).shutdown(true);
+    let pending = app.state::<Shell>().pending_update.lock().unwrap().take();
+    if let Some((version, bytes)) = pending {
+        log::info!("installing update {version} on quit");
+        let app2 = app.clone();
+        tauri::async_runtime::block_on(async move {
+            if let Ok(updater) = app2.updater() {
+                if let Ok(Some(update)) = updater.check().await {
+                    let _ = update.install(bytes);
+                }
+            }
+        });
+    }
+    app.exit(0);
+}
+
+fn set_theme(app: &AppHandle, id: &str) {
+    let _ = engine(app).call("PATCH", "/api/config", Some(serde_json::json!({ "themeId": id })), Duration::from_secs(3));
+}
+
+fn toggle_pause(app: &AppHandle) {
+    let e = engine(app);
+    let enabled = e
+        .call("GET", "/api/config", None, Duration::from_secs(3))
+        .ok()
+        .and_then(|c| c.get("enabled").and_then(|v| v.as_bool()))
+        .unwrap_or(true);
+    let _ = e.call("PATCH", "/api/config", Some(serde_json::json!({ "enabled": !enabled })), Duration::from_secs(3));
+    if let Some(item) = app.state::<Shell>().paused_item.lock().unwrap().as_ref() {
+        let _ = item.set_checked(enabled);
+    }
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let open = MenuItem::with_id(app, "open", "Open Livery", true, None::<&str>)?;
+    let pause = CheckMenuItem::with_id(app, "pause", "Pause all", true, false, None::<&str>)?;
+    let mut themes = Vec::new();
+    for (id, name) in FAVOURITES {
+        themes.push(MenuItem::with_id(app, format!("theme:{id}"), name, true, None::<&str>)?);
+    }
+    let theme_refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = themes.iter().map(|m| m as &dyn tauri::menu::IsMenuItem<tauri::Wry>).collect();
+    let theme_menu = Submenu::with_items(app, "Theme", true, &theme_refs)?;
+    let updates = MenuItem::with_id(app, "updates", "Check for updates", true, None::<&str>)?;
+    let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&open, &pause, &theme_menu, &sep, &updates, &sep2, &quit_i])?;
+    *app.state::<Shell>().paused_item.lock().unwrap() = Some(pause.clone());
+
+    let icon_bytes: &[u8] = if win::light_taskbar() { include_bytes!("../icons/tray-black.png") } else { include_bytes!("../icons/tray-white.png") };
+    let icon = tauri::image::Image::from_bytes(icon_bytes)?;
+    TrayIconBuilder::with_id("livery")
+        .icon(icon)
+        .tooltip("Livery")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, ev| {
+            let id = ev.id().as_ref().to_string();
+            match id.as_str() {
+                "open" => show_main(app),
+                "pause" => {
+                    let a = app.clone();
+                    std::thread::spawn(move || toggle_pause(&a));
+                }
+                "updates" => {
+                    let a = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        match run_update_check(&a, true).await {
+                            Ok(i) if !i.available => {
+                                let _ = a.emit("toast", "Livery is up to date");
+                            }
+                            Err(e) => {
+                                let _ = a.emit("toast", format!("Update check failed: {e}"));
+                            }
+                            _ => {}
+                        }
+                        show_main(&a);
+                    });
+                }
+                "quit" => {
+                    let a = app.clone();
+                    std::thread::spawn(move || quit(&a));
+                }
+                t if t.starts_with("theme:") => {
+                    let a = app.clone();
+                    let id = t[6..].to_string();
+                    std::thread::spawn(move || set_theme(&a, &id));
+                }
+                _ => {}
+            }
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                show_main(tray.app_handle());
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+fn on_hotkey(app: &AppHandle) {
+    let a = app.clone();
+    std::thread::spawn(move || {
+        let exe = win::foreground_exe().unwrap_or_default();
+        if exe.to_lowercase().ends_with("livery.exe") {
+            show_main(&a);
+            return;
+        }
+        let handled = engine(&a)
+            .call("POST", "/api/panel/toggle", Some(serde_json::json!({ "exe": exe })), Duration::from_secs(4))
+            .ok()
+            .and_then(|v| v.get("handled").and_then(|h| h.as_bool()))
+            .unwrap_or(false);
+        if !handled {
+            show_main(&a);
+        }
+    });
+}
+
+/// Tells the engine when Windows switches between AC and battery (battery saver).
+fn watch_power(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut last: Option<bool> = None;
+        loop {
+            let now = win::on_battery();
+            if last != Some(now) {
+                if engine(&app).call("POST", "/api/power", Some(serde_json::json!({ "onBattery": now })), Duration::from_secs(3)).is_ok() {
+                    last = Some(now);
+                }
+            }
+            std::thread::sleep(Duration::from_secs(30));
+        }
+    });
+}
+
+fn schedule_updates(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        loop {
+            let _ = run_update_check(&app, false).await;
+            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
+}
+
+pub fn run() {
+    let hidden = std::env::args().any(|a| a == "--hidden");
+    let eng = Engine::new();
+    let log_dir = std::env::var("APPDATA").map(|a| std::path::PathBuf::from(a).join("Livery").join("logs")).unwrap_or_default();
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .clear_targets()
+                .target(tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder { path: log_dir, file_name: Some("shell".into()) }))
+                .max_file_size(2_000_000)
+                .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(5))
+                .level(log::LevelFilter::Info)
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        on_hotkey(app);
+                    }
+                })
+                .build(),
+        )
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(tauri_plugin_window_state::StateFlags::SIZE | tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::MAXIMIZED).build())
+        .plugin(tauri_plugin_opener::init())
+        .manage(eng.clone())
+        .manage(Shell::default())
+        .invoke_handler(tauri::generate_handler![get_engine, show_window, hide_window, quit_app, get_autostart, set_autostart, check_update, install_update, perf_snapshot])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            engine::supervise(handle.clone(), eng.clone());
+            build_tray(&handle)?;
+            if let Err(e) = handle.global_shortcut().register(Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space)) {
+                log::warn!("hotkey Ctrl+Alt+Space unavailable: {e}");
+            }
+            if let Some(w) = app.get_webview_window("main") {
+                #[cfg(windows)]
+                {
+                    if window_vibrancy::apply_mica(&w, Some(true)).is_err() {
+                        let _ = window_vibrancy::apply_acrylic(&w, Some((0, 0, 0, 160)));
+                    }
+                }
+                if !hidden {
+                    let w2 = w.clone();
+                    // The UI shows the window on first paint; this is the fallback.
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(1500));
+                        if !w2.is_visible().unwrap_or(true) {
+                            let _ = w2.show();
+                            let _ = w2.set_focus();
+                        }
+                    });
+                }
+            }
+            watch_power(handle.clone());
+            schedule_updates(handle.clone());
+            log::info!("Livery {} started (hidden={hidden})", handle.package_info().version);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                // Closing hides to the tray; the engine keeps apps themed.
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building Livery")
+        .run(|app, event| {
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = &event {
+                if code.is_none() {
+                    api.prevent_exit();
+                }
+                let _ = app;
+            }
+        });
+}
