@@ -74,3 +74,6 @@ const artDir = path.join(out, 'art');
 if (!fs.existsSync(artDir) || fs.readdirSync(artDir).filter((n) => n.endsWith('.jpg')).length < 20) {
   execFileSync(process.execPath, [path.join(root, 'scripts', 'render-theme-art.mjs')], { stdio: 'inherit' });
 }
+
+// Livery's Claude Code plugin (Claude Desktop's official theme route), installed by the engine on first run.
+fs.cpSync(path.join(root, 'claude-plugin'), path.join(out, 'claude-plugin'), { recursive: true });

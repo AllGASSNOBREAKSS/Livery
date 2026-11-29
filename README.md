@@ -57,7 +57,7 @@ Click **Connect Wallpaper Engine** once. Livery finds your Steam libraries, list
 |---|---|
 | ChatGPT and Codex, Antigravity, DeepSeek, OpenCode, Grok | Themed automatically when they open |
 | Cursor | Only when its build allows Livery's connection |
-| Claude | In the browser, with the Livery Companion extension |
+| Claude Desktop | Code tab follows your Livery theme colours, frosted panels and wallpaper through Claude's official theme API (Livery installs a small Claude Code plugin; restart Claude once). Built on [Prism Themes](https://github.com/f1ymango/prism-themes) (MIT). |
 
 ## Privacy and security
 

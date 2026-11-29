@@ -83,7 +83,7 @@ export function appDetail(a: AppState, themeName: string, wallpaperOn: boolean) 
     case "styled": return `${themeName}${wallpaperOn ? " · wallpaper on" : ""}`
     case "scanning": return `Applying ${themeName}`
     case "needs-relaunch": return "Needs a restart"
-    case "native-only": return a.id === "claude" ? "Use Claude in your browser (Livery Companion)" : "Can't be themed in the app"
+    case "native-only": return a.id === "claude" ? "Themed in Claude's Code tab" : "Can't be themed in the app"
     case "paused": return "Off"
     case "not-installed": return "Not installed"
     case "running": return "Open"

@@ -1,0 +1,8 @@
+{
+  "name": "livery",
+  "owner": { "name": "Livery" },
+  "description": "Livery for Claude Desktop",
+  "plugins": [
+    { "name": "livery-claude", "source": "./", "description": "Your Livery theme and wallpaper in Claude Desktop's Code tab" }
+  ]
+}

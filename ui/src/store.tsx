@@ -105,7 +105,7 @@ const ATTENTION: AppStatus[] = ["needs-relaunch", "native-only"]
 
 /** Activity line for an app whose desktop build refuses themes: what to do instead. */
 function nativeOnlyNote(a: Pick<AppState, "id" | "name">) {
-  if (a.id === "claude") return "Claude's desktop app blocks themes. Use Claude in your browser with Livery Companion (Settings → Browser companion)."
+  if (a.id === "claude") return "Claude follows your Livery theme and wallpaper in its Code tab (through Claude's own theme support). Restart Claude once after installing Livery."
   return `${a.name} blocks themes in this version. Update ${a.name}, then press Look for apps on the Apps page.`
 }
 
