@@ -10,14 +10,17 @@ import { isAppEnabled, mergeConfigPatch, themeDefaultsPatch } from './config/sch
 import { ConfigStore } from './config/store.mjs';
 import { detectAllPlatforms } from './platforms/detector.mjs';
 import { adapterFor } from './platforms/adapters/index.mjs';
+import { AutoAttach } from './platforms/auto-attach.mjs';
+import { launchPlatformWithCdp } from './platforms/detector.mjs';
 import { PLATFORM_DEFINITIONS } from './platforms/registry.mjs';
+import { startTelemetry } from './telemetry.mjs';
 import { averageWallColor, compileSwarmCss, compileThemeCss, runtimeTheme, themeById } from './themes/compiler.mjs';
 import { averageColor, checkWallpaperSize, lumaGrid, probeMedia, readImageSize, renderImage, renderThumb, renderVideo, videoRenderReady } from './wallpaper/render.mjs';
 import { createWorkshopWatcher, getMimeType, WallpaperVault } from './wallpaper/vault.mjs';
 import { WeLibrary } from './wallpaper/we.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '2.2.1';
+export const VERSION = '2.3.0';
 
 /** Where bundled resources live: next to engine.cjs when packaged, the Tauri resources dir in dev. */
 export function resolveResourcesDir() {
@@ -53,6 +56,7 @@ function badgeFor(w, h, kind) {
 export class LiveryEngine {
   constructor(options = {}) {
     this.log = options.log || console;
+    this.options = options;
     this.store = new ConfigStore({ dataDir: options.dataDir });
     this.store.load();
     this.paths = this.store.paths;
@@ -174,7 +178,12 @@ export class LiveryEngine {
     const wp = look.wallpaper;
     const theme = themeById(look.themeId);
     const themeWall = { kind: 'theme', rgb: averageWallColor(theme.wall) };
-    if (!look.backdrop || !wp || wp === 'theme') return themeWall;
+    if (!look.backdrop || !wp || wp === 'theme') {
+      const art = theme.image ? path.join(this.res, theme.image) : '';
+      if (!art || !fs.existsSync(art)) return themeWall;
+      const probe = this.probeOf(art);
+      return { kind: 'image', key: `wp:art:${theme.id}:${this.screen.w}x${this.screen.h}:0`, mime: 'image/jpeg', rgb: this.colorOf(art, themeWall.rgb), grid: probe.grid, aspect: probe.aspect, themeArt: true };
+    }
     const src = this.wallSource(wp);
     if (!src) return themeWall;
     const size = `${this.screen.w}x${this.screen.h}`;
@@ -208,6 +217,11 @@ export class LiveryEngine {
    * { ns, id, kind: 'image'|'video', file, poster }
    */
   wallSource(wp) {
+    if (wp.startsWith('art:')) {
+      const t = themeById(wp.slice(4));
+      const file = t.image ? path.join(this.res, t.image) : '';
+      return file && fs.existsSync(file) ? { ns: 'art', id: t.id, kind: 'image', file } : null;
+    }
     if (wp.startsWith('builtin:')) {
       const id = wp.slice(8);
       const file = path.join(this.res, 'builtin', `${id}.jpg`);
@@ -218,14 +232,14 @@ export class LiveryEngine {
       const it = this.we.get(id);
       if (!it?.ok) return null;
       if (it.kind === 'video' && fs.existsSync(it.media)) return { ns: 'we', id, kind: 'video', file: it.media, poster: it.preview && fs.existsSync(it.preview) ? it.preview : '' };
-      if ((it.kind === 'image' || it.kind === 'still') && fs.existsSync(it.media)) return { ns: 'we', id, kind: 'image', file: it.media };
+      if ((it.kind === 'image' || it.kind === 'still') && fs.existsSync(it.media)) return this.animated({ ns: 'we', id, kind: 'image', file: it.media });
       // Scene: the extracted vault copy when ready, the preview until then. Never a black frame.
       const v = this.vaultItemFor(wp);
       if (v) {
         const s = this.vaultSource(v);
         if (s) return s;
       }
-      if (it.preview && fs.existsSync(it.preview)) return { ns: 'we', id, kind: 'image', file: it.preview };
+      if (it.preview && fs.existsSync(it.preview)) return this.animated({ ns: 'we', id, kind: 'image', file: it.preview });
       return null;
     }
     if (wp.startsWith('vault:')) {
@@ -235,6 +249,11 @@ export class LiveryEngine {
     return null;
   }
 
+  /** A GIF is animated: play it as a looping video (re-encoded once, light to decode). */
+  animated(src) {
+    return src && src.kind === 'image' && /\.gif$/i.test(src.file) ? { ...src, kind: 'video', poster: src.file } : src;
+  }
+
   vaultSource(item) {
     const dir = path.join(this.vault.wallpapersDir, item.id);
     const media = item.mediaRel ? path.join(dir, item.mediaRel) : '';
@@ -242,7 +261,7 @@ export class LiveryEngine {
     if (item.kind === 'video' && media && fs.existsSync(media)) return { ns: 'vault', id: item.id, kind: 'video', file: media, poster: preview && fs.existsSync(preview) ? preview : '' };
     // A sprite sheet holds many frames in one image; its preview is the clean still.
     const still = item.kind === 'scene-spritesheet' ? preview : media || preview;
-    if (still && fs.existsSync(still)) return { ns: 'vault', id: item.id, kind: 'image', file: still };
+    if (still && fs.existsSync(still)) return this.animated({ ns: 'vault', id: item.id, kind: 'image', file: still });
     if (preview && fs.existsSync(preview)) return { ns: 'vault', id: item.id, kind: 'image', file: preview };
     return null;
   }
@@ -362,9 +381,20 @@ export class LiveryEngine {
   async resolveMedia(key) {
     const parts = key.split(':');
     const [kind, ns, id] = parts;
+    // Keys come from pages: only plain ids, never paths.
+    if (typeof key !== 'string' || key.length > 200 || key.includes('..') || parts.some((x) => !/^[A-Za-z0-9._-]*$/.test(x))) return null;
     if (kind === 'logo' && /^[a-z0-9-]+$/.test(ns)) {
       const file = path.join(this.res, 'logos', `${ns}.svg`);
       return fs.existsSync(file) ? { filePath: file, mime: 'image/svg+xml' } : null;
+    }
+    if (kind === 'font' && /^[a-z0-9-]+$/.test(ns)) {
+      const file = ['otf', 'ttf', 'woff2'].map((x) => path.join(this.res, 'fonts', `${ns}.${x}`)).find((f) => fs.existsSync(f));
+      return file ? { filePath: file, mime: file.endsWith('woff2') ? 'font/woff2' : file.endsWith('ttf') ? 'font/ttf' : 'font/otf' } : null;
+    }
+    if (kind === 'theme' && /^[a-z0-9-]+$/.test(ns)) {
+      const t = themeById(ns);
+      const file = t.image ? path.join(this.res, t.image.replace(/\.jpg$/, parts[2] === 'full' ? '.jpg' : '-thumb.jpg')) : '';
+      return file && fs.existsSync(file) ? { filePath: file, mime: 'image/jpeg' } : null;
     }
     if (kind === 'thumb') {
       const file = await this.thumbFile(ns, parts.slice(2).join(':'));
@@ -372,7 +402,7 @@ export class LiveryEngine {
     }
     if (kind !== 'wp' || !id) return null;
     const base = ns.replace(/-(video|poster)$/, '');
-    const wp = base === 'builtin' ? `builtin:${id}` : base === 'we' ? `we:${id}` : `vault:${id}`;
+    const wp = base === 'builtin' ? `builtin:${id}` : base === 'we' ? `we:${id}` : base === 'art' ? `art:${id}` : `vault:${id}`;
     const src = this.wallSource(wp);
     if (!src) return null;
     if (ns.endsWith('-video')) {
@@ -522,12 +552,11 @@ export class LiveryEngine {
         break;
       case 'patch':
         if (msg.patch && typeof msg.patch === 'object') {
-          const patch = { ...msg.patch };
-          if (patch.app && typeof patch.app === 'object') {
-            const { id, enabled } = patch.app;
-            if (typeof id === 'string') patch.perApp = { [id]: { enabled: Boolean(enabled) } };
-            delete patch.app;
-          }
+          // The page binding is reachable by the app's own scripts, so only the corner panel's
+          // look fields are accepted from it: never settings, per-app switches, CSS or anything else.
+          const PANEL_KEYS = ['themeId', 'wallpaper', 'backdrop', 'opacity', 'blur', 'dim'];
+          const patch = Object.fromEntries(Object.entries(msg.patch).filter(([k]) => PANEL_KEYS.includes(k)));
+          if (!Object.keys(patch).length) break;
           if (typeof patch.wallpaper === 'string' && patch.wallpaper.startsWith('we:')) {
             const { wallpaper, ...rest } = patch;
             this.useWallpaper(wallpaper, rest).catch((e) => this.notice(e.message, 'error'));
@@ -535,9 +564,6 @@ export class LiveryEngine {
           }
           this.applyPatch(patch, { source: `panel:${host.platformId}` });
         }
-        break;
-      case 'upload':
-        void this.panelUpload(host, msg);
         break;
       case 'open-studio':
         this.emit('open-studio', {});
@@ -662,7 +688,30 @@ export class LiveryEngine {
     void this.platforms({ force: true });
     this.kick(10);
     setImmediate(() => this.scanWe(true));
+    if (!this.config.settings.installId) this.store.update({ settings: { installId: crypto.randomUUID() } });
+    this.autoAttach = new AutoAttach({
+      config: () => this.config,
+      attached: () => new Set(this.hosts.list().map((h) => h.platformId)),
+      endpoints: async () => new Set((await discoverAllCdpEndpoints()).map((e) => e.platformId)),
+      relaunch: async (id) => {
+        const r = await launchPlatformWithCdp(id, { restart: true, dataDir: this.paths.dataDir });
+        this.kick(1500);
+        return r;
+      },
+      notice: (m) => this.notice(m),
+    });
+    // Only the real engine (main.mjs) watches apps; tests and scripts never touch real apps.
+    if (this.options?.autoAttach) this.autoAttach.start();
+    this.telemetry = startTelemetry({ config: () => this.config, version: VERSION, log: this.log });
     return this;
+  }
+
+  /** Studio's "Connect Wallpaper Engine": rescan now, remember the connection, report what was found. */
+  async connectWe() {
+    const res = await this.we.scan({ force: true });
+    this.applyPatch({ settings: { weConnected: true, watchWorkshop: true, weAutoDiscover: true } }, { source: 'studio' });
+    await this.scanWe(true);
+    return { ok: true, connected: true, installed: Boolean(res?.installed), count: (res?.items || []).filter((i) => i.ok).length, installs: res?.installs || [] };
   }
 
   async scanWe(force) {
@@ -773,6 +822,8 @@ export class LiveryEngine {
     if (this.stopped) return;
     this.stopped = true;
     clearTimeout(this.loopTimer);
+    this.autoAttach?.stop();
+    this.telemetry?.stop();
     for (const t of this.timers) clearTimeout(t);
     this.portWatcher?.close?.();
     this.workshopWatcher?.close?.();

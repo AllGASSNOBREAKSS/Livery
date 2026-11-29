@@ -85,7 +85,7 @@ function persistentKey(file) {
 }
 
 export async function startEngine(options = {}) {
-  const engine = new LiveryEngine({ dataDir: options.dataDir, resourcesDir: options.resourcesDir, log: options.log });
+  const engine = new LiveryEngine({ dataDir: options.dataDir, resourcesDir: options.resourcesDir, log: options.log, autoAttach: options.autoAttach ?? true });
   const log = engine.log;
   await restoreLegacyStartup(engine.paths).catch((e) => log.warn('legacy startup restore:', e.message));
   const token = options.token ?? (process.env.LIVERY_TOKEN || crypto.randomBytes(24).toString('base64url'));

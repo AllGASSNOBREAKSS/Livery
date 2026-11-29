@@ -12,6 +12,7 @@ import type { WallPart } from "./types"
 let root: HTMLDivElement | null = null
 let shade: HTMLDivElement | null = null
 let fx: HTMLDivElement | null = null
+let fill: HTMLImageElement | null = null
 let media: HTMLImageElement | HTMLVideoElement | null = null
 let mediaKey = ""
 let pendingKey = ""
@@ -83,9 +84,19 @@ async function swapTo(key: string, url: string, video: boolean) {
     ? Object.assign(el("video", { class: "lv-media", muted: "", loop: "", playsinline: "", preload: "auto", disablepictureinpicture: "" }) as HTMLVideoElement, { muted: true, src: url })
     : Object.assign(el("img", { class: "lv-media", alt: "", decoding: "async" }) as HTMLImageElement, { src: url })
   applyFilter(next)
+  // A wallpaper whose shape is far from the window's (square scenes, portrait art) is shown whole,
+  // over a blurred, still copy of itself, instead of being cropped into a zoomed-in slice.
+  const aspect = p.wall.aspect || 0, win = innerWidth / Math.max(1, innerHeight)
+  const mismatch = aspect > 0 && Math.abs(aspect - win) / win > 0.28
+  next.style.objectFit = mismatch ? "contain" : "cover"
+  const fillUrl = mismatch ? (p.wall.thumb && blobUrl(p.wall.thumb)) || (!video ? url : "") : ""
   root.insertBefore(next, shade)
   await ready(next)
   if (my !== seq || !root) { next.remove(); return }
+  if (fillUrl) {
+    if (!fill?.isConnected) { fill = el("img", { class: "lv-fill", alt: "", decoding: "async" }) as HTMLImageElement; root.insertBefore(fill, root.firstChild) }
+    if (fill.src !== fillUrl) fill.src = fillUrl
+  } else { fill?.remove(); fill = null }
   const old = media, oldKey = mediaKey
   media = next; mediaKey = key
   next.classList.add("lv-on")
@@ -143,7 +154,7 @@ export function removeLayers() {
   document.removeEventListener("visibilitychange", onVisibility)
   if (media instanceof HTMLVideoElement) { media.pause(); media.removeAttribute("src"); media.load() }
   root?.remove(); fx?.remove()
-  root = shade = fx = media = null
+  root = shade = fx = media = fill = null
   mediaKey = pendingKey = ""
   part = null
   seq++

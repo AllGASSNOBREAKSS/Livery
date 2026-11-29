@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { ArrowUp, Folder, MessageSquare, Plus, Search, Settings } from "lucide-react"
 import { thumbSources } from "@/lib/thumbs"
 import { useStore, type Background } from "@/store"
-import { inkFor, surfaceStyle } from "@/lib/look"
-import { LOOKS } from "@/lib/looks"
+import { inkFor, surfaceStyle, themeArt } from "@/lib/look"
+import { LOOK } from "@/lib/looks"
 import { Mark } from "@/components/marks"
 import { themeById } from "@/themes"
 import { cn } from "@/lib/utils"
@@ -110,13 +110,13 @@ export function LivePreview({ className, themeId, children }: { className?: stri
   const wallSrc = bg ? thumbSources(bg) : null
   const ink = inkFor(t)
   const muted = { color: ink, opacity: 0.66 }
-  const look = LOOKS[s.look]
+  const look = LOOK
   const outline = t.card
   return (
     <div role="img" aria-label={`Live preview: ${t.name}${showWall ? ` with ${bg!.label}` : ""}`} data-testid="live-preview"
       className={cn("relative isolate overflow-hidden", className)} style={{ background: "#000", color: ink, fontFamily: "system-ui, 'Segoe UI', sans-serif" }}>
       {/* Theme art, then the wallpaper over it. Both cross-fade on change (decoded first, opacity only). */}
-      <Crossfade id={`theme:${t.id}`} background={t.wall} className="-z-20" />
+      <Crossfade id={`theme:${t.id}`} background={themeArt(t)} className="-z-20" />
       <Crossfade id={showWall ? `wall:${bg!.id}:${wallSrc!.src}` : "wall:none"} src={showWall ? wallSrc!.src : null} fallback={wallSrc?.fallback} className="-z-10"
         layerStyle={{ background: "#000" }} imgClassName="scale-105" imgStyle={{ opacity: c.opacity / 100, filter: c.blur ? `blur(${c.blur / 2}px)` : undefined }} />
       <div aria-hidden className="absolute inset-0 -z-10 transition-opacity duration-250" style={{ background: `rgba(0,0,0,${c.dim / 100})`, opacity: showWall ? 1 : 0 }} />

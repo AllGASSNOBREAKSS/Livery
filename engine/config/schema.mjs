@@ -32,7 +32,18 @@ export const DEFAULT_SETTINGS = Object.freeze({
   weCustomPaths: [],
   firstRunDone: false,
   /** Studio's own look: paddock | cockpit | swatch */
-  look: 'paddock',
+  look: 'swatch',
+  /** reopen supported apps with Livery's connection as they open (no clicks) */
+  autoAttach: true,
+  /** also reopen apps that were already open when Livery started */
+  autoAttachRunning: true,
+  /** Wallpaper Engine connected once from Studio; never asked again */
+  weConnected: false,
+  /** ISO date the Terms of use were accepted, '' = not yet */
+  termsAccepted: '',
+  /** anonymous usage stats (install id, version, daily active ping) */
+  telemetry: true,
+  installId: '',
 });
 
 export const DEFAULT_CONFIG = Object.freeze({
@@ -103,7 +114,13 @@ function validateSettings(raw) {
     weAutoDiscover: asBoolean(src.weAutoDiscover, d.weAutoDiscover),
     weCustomPaths: paths,
     firstRunDone: asBoolean(src.firstRunDone, d.firstRunDone),
-    look: ['paddock', 'cockpit', 'swatch'].includes(src.look) ? src.look : d.look,
+    look: 'swatch',
+    autoAttach: asBoolean(src.autoAttach, d.autoAttach),
+    autoAttachRunning: asBoolean(src.autoAttachRunning, d.autoAttachRunning),
+    weConnected: asBoolean(src.weConnected, d.weConnected),
+    termsAccepted: typeof src.termsAccepted === 'string' && /^\d{4}-\d\d-\d\d/.test(src.termsAccepted) ? src.termsAccepted.slice(0, 40) : d.termsAccepted,
+    telemetry: asBoolean(src.telemetry, d.telemetry),
+    installId: typeof src.installId === 'string' && /^[a-f0-9-]{36}$/.test(src.installId) ? src.installId : d.installId,
   };
 }
 

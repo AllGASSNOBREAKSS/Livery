@@ -1,4 +1,3 @@
-import { motion, useReducedMotion } from "motion/react"
 import { useId, type CSSProperties } from "react"
 
 // Ported from the approved previews (src/previews/marks.tsx). Keep the cell rule strict: a cell is drawn
@@ -89,22 +88,13 @@ export function Mark({ id, size = 40, ink = "#F4F4F2", hot = "#F5C400", mono = f
 }
 
 /**
- * The in-app mark: a single 3D turn on mount and on hover (rotateY). `motion` is Livery's own Animations
- * switch (default: follow the OS reduced-motion setting). `glow` adds the soft accent glow that breathes and
- * the shimmer across the dither cells (CSS in index.css, off when Animations is off).
+ * The in-app mark, turning slowly in 3D (rotateY with perspective, about 8 s a turn; CSS `.lv-spin` in
+ * index.css). Livery's Animations switch stops it (html[data-motion="off"]); a hidden window pauses it.
  */
-export function Mark3D({ id, size = 40, ink, hot, play = 0, motion: allow, glow = false }: { id: MarkId; size?: number; ink?: string; hot?: string; play?: number; motion?: boolean; glow?: boolean }) {
-  const osReduce = useReducedMotion()
-  const reduce = allow === undefined ? osReduce : !allow
+export function Mark3D({ id, size = 40, ink, hot }: { id: MarkId; size?: number; ink?: string; hot?: string }) {
   return (
-    <span className={glow ? "lv-glow" : undefined} data-testid={glow ? "mark-glow" : undefined} style={{ perspective: 400, display: "inline-grid", placeItems: "center" }}>
-      <motion.span key={play} style={{ display: "inline-grid", transformStyle: "preserve-3d" }}
-        initial={reduce ? false : { rotateY: -180, rotateX: 12, scale: 0.9 }}
-        animate={{ rotateY: 0, rotateX: 0, scale: 1 }}
-        whileHover={reduce ? undefined : { rotateY: 360, transition: { duration: 0.9, ease: [0.3, 0.8, 0.2, 1] } }}
-        transition={{ type: "spring", stiffness: 90, damping: 14 }}>
-        <Mark id={id} size={size} ink={ink} hot={hot} />
-      </motion.span>
+    <span className="lv-spin-stage" data-testid="mark-spin">
+      <span className="lv-spin"><Mark id={id} size={size} ink={ink} hot={hot} /></span>
     </span>
   )
 }

@@ -1,5 +1,4 @@
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
-import { openUrl } from "@tauri-apps/plugin-opener"
 import { Check, RefreshCw, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { api } from "@/lib/engine"
@@ -10,7 +9,8 @@ import { Slider } from "@/components/ui/slider"
 import { useStore, type Background } from "@/store"
 import { UPLOAD_RULES, validateWallpaper } from "@/lib/upload"
 import { cn } from "@/lib/utils"
-import { PageHeader, Panel } from "./common"
+import { WeConnectButton, WeConnectedChip } from "@/components/we-connect"
+import { PageHeader, Panel, SectionHead } from "./common"
 import { LivePreview, Thumb } from "./preview"
 
 function Range({ id, label, value, unit, max, onChange }: { id: string; label: string; value: number; unit: string; max: number; onChange: (n: number) => void }) {
@@ -23,10 +23,10 @@ function Range({ id, label, value, unit, max, onChange }: { id: string; label: s
 }
 
 /** One wallpaper. Memoised and skipped by layout when off screen (`lv-tile`), so a library of hundreds stays fast. */
-const Tile = memo(function Tile({ bg, active, onPick }: { bg: Background; active: boolean; onPick: (id: string) => void }) {
+const Tile = memo(function Tile({ bg, active, onPick, fresh = false }: { bg: Background; active: boolean; onPick: (id: string) => void; fresh?: boolean }) {
   return (
-    <button type="button" onClick={() => onPick(bg.id)} aria-pressed={active} aria-label={bg.label} title={bg.label}
-      className={cn("lv-tile group relative h-[120px] overflow-hidden rounded-[var(--lv-radius)] bg-black text-left ring-1", active ? "ring-2 ring-hot" : "ring-line hover:ring-dim")}>
+    <button type="button" onClick={() => onPick(bg.id)} aria-pressed={active} aria-label={bg.label} title={bg.label} data-fresh={fresh ? "" : undefined}
+      className={cn("lv-tile lv-edge-hover group relative h-[120px] overflow-hidden rounded-[var(--lv-radius)] bg-black text-left ring-1", fresh && "lv-rise", active ? "ring-2 ring-hot" : "ring-line hover:ring-dim")}>
       <Thumb bg={bg} className="transition-transform duration-700 group-hover:scale-105 motion-reduce:transition-none" />
       {bg.badge && <span className="absolute top-2 left-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white/90">{bg.badge}</span>}
       {active && <span className="absolute top-2 right-2 grid size-5 place-items-center rounded-full bg-hot text-on-hot"><Check className="size-3" /></span>}
@@ -35,16 +35,33 @@ const Tile = memo(function Tile({ bg, active, onPick }: { bg: Background; active
   )
 })
 
-function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
+function Section({ title, desc, note, children }: { title: string; desc: ReactNode; note?: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-4 rounded-[var(--lv-radius)] bg-surface p-5 ring-1 ring-line">
-      <div className="flex min-h-8 items-center justify-between gap-4">
-        <h2 className="text-[15px] font-semibold">{title}</h2>
-        {note}
-      </div>
+    <section aria-label={title} className="lv-edge lv-edge-soft flex flex-col gap-4 rounded-[var(--lv-radius)] bg-surface p-5 ring-1 ring-line">
+      <SectionHead title={title} desc={desc} action={note} />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">{children}</div>
     </section>
   )
+}
+
+/**
+ * Ids that arrived after the first render (a new Workshop subscription), so their tiles fade in. Worked out
+ * during render when the list changes (no extra paint); the mark is dropped once the fade is over.
+ */
+function useFresh(ids: string[]) {
+  const key = ids.join("|")
+  const [st, setSt] = useState<{ key: string | null; known: Set<string>; fresh: Set<string> }>({ key: null, known: new Set(), fresh: new Set() })
+  if (st.key !== key) {
+    const list = key ? key.split("|") : []
+    const added = st.key === null ? [] : list.filter((id) => !st.known.has(id))
+    setSt({ key, known: new Set([...st.known, ...list]), fresh: added.length ? new Set([...st.fresh, ...added]) : st.fresh })
+  }
+  useEffect(() => {
+    if (!st.fresh.size) return
+    const t = setTimeout(() => setSt((o) => ({ ...o, fresh: new Set() })), 1500)
+    return () => clearTimeout(t)
+  }, [st.fresh])
+  return st.fresh
 }
 
 export function WallpapersView() {
@@ -63,6 +80,7 @@ export function WallpapersView() {
   const pick = useCallback((id: string) => pickRef.current(id), [])
   const activeId = c.backdrop ? c.wallpaper : ""
   const skipped = Number(s.we?.stats?.skipped) || 0
+  const fresh = useFresh(we.map((b) => b.id))
 
   async function add(f: File) {
     setUploading(true)
@@ -79,13 +97,14 @@ export function WallpapersView() {
   return (
     <>
       <PageHeader title="Wallpapers"
-        right={<Button className="h-9 rounded-[6px] px-4 font-semibold" disabled={uploading} onClick={() => input.current?.click()}><Upload /> {uploading ? "Adding…" : "Upload a wallpaper"}</Button>}>
-        Click any picture to use it behind your AI apps.
+        right={<Button className="lv-edge-hover h-9 rounded-[8px] px-4 font-semibold" disabled={uploading} onClick={() => input.current?.click()}><Upload /> {uploading ? "Adding…" : "Upload a wallpaper"}</Button>}>
+        The picture behind your AI apps. Click any wallpaper to use it, then fine-tune how it shows.
       </PageHeader>
 
       <div className="flex flex-col gap-4">
         <Panel flush className="overflow-hidden">
-          <LivePreview className="h-[300px]" />
+          <div className="px-5 pt-4"><SectionHead title="Current wallpaper" desc="Turn the backdrop off to show the theme's own art. Opacity, blur and dim change how strong the picture is." /></div>
+          <LivePreview className="mx-5 h-[280px] rounded-[10px]" />
           <div className="grid grid-cols-1 items-center gap-6 px-5 pb-4 @3xl:grid-cols-12">
             <div className="flex flex-col gap-3 @3xl:col-span-4">
               <div className="flex min-w-0 flex-col">
@@ -105,18 +124,23 @@ export function WallpapersView() {
           </div>
         </Panel>
 
-        <Section title={we.length ? `Wallpaper Engine · ${we.length}` : "Wallpaper Engine"}
-          note={<span className="flex items-center gap-3">{skipped > 0 && <span className="text-[12px] text-dim">{skipped} can't be used here</span>}<Button size="sm" variant="outline" className="rounded-[6px]" onClick={rescan} disabled={scanning}><RefreshCw className={cn(scanning && "animate-spin")} /> Look again</Button></span>}>
-          {we.length === 0 && (
-            <div className="col-span-full rounded-[var(--lv-radius)] bg-raised p-5 text-[13px] text-dim ring-1 ring-line">
-              <p>{s.we.scanning || scanning ? "Looking for your Wallpaper Engine library…" : s.we.emptyNotice || "No Wallpaper Engine library found. Your Wallpaper Engine wallpapers show up here on their own."}</p>
-              {!s.we.scanning && !scanning && <Button variant="outline" className="mt-3 rounded-[6px]" onClick={() => void openUrl("steam://url/SteamWorkshopPage/431960").catch(() => {})}>Open Steam Workshop</Button>}
+        <Section title="Wallpaper Engine" desc={s.weConnected ? "Your Wallpaper Engine library. New Workshop downloads appear here on their own." : "Use the wallpapers you already have in Wallpaper Engine. Connect once; Livery keeps the list up to date."}
+          note={s.weConnected && <span className="flex items-center gap-3">{skipped > 0 && <span className="text-[12px] text-dim">{skipped} can't be used here</span>}<WeConnectedChip count={we.length} /><Button size="sm" variant="outline" className="rounded-[8px]" onClick={rescan} disabled={scanning}><RefreshCw className={cn(scanning && "animate-spin")} /> Look again</Button></span>}>
+          {!s.weConnected && (
+            <div className="col-span-full flex items-center justify-between gap-4 rounded-[var(--lv-radius)] bg-raised p-5 ring-1 ring-line">
+              <p className="text-[13px] text-dim">Livery looks in your Steam libraries for Wallpaper Engine. Nothing is uploaded.</p>
+              <WeConnectButton />
             </div>
           )}
-          {we.map((b) => <Tile key={b.id} bg={b} active={activeId === b.id} onPick={pick} />)}
+          {s.weConnected && we.length === 0 && (
+            <p className="col-span-full rounded-[var(--lv-radius)] bg-raised p-5 text-[13px] text-dim ring-1 ring-line">
+              {s.we.scanning || scanning ? "Looking for your Wallpaper Engine library…" : s.we.emptyNotice || "No Wallpaper Engine wallpapers yet. Subscribe to some in Steam Workshop and they appear here on their own."}
+            </p>
+          )}
+          {s.weConnected && we.map((b) => <Tile key={b.id} bg={b} active={activeId === b.id} onPick={pick} fresh={fresh.has(b.id)} />)}
         </Section>
 
-        <Section title="My images" note={<span className="text-[12px] text-dim">{UPLOAD_RULES}</span>}>
+        <Section title="My images" desc={<>Your own pictures and videos. {UPLOAD_RULES}</>}>
           <button type="button" aria-label="Upload" disabled={uploading} onClick={() => input.current?.click()}
             onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
             onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f) void add(f) }}
@@ -129,7 +153,7 @@ export function WallpapersView() {
           {mine.map((b) => <Tile key={b.id} bg={b} active={activeId === b.id} onPick={pick} />)}
         </Section>
 
-        <Section title="Built-in">
+        <Section title="Built-in" desc="Wallpapers that come with Livery.">
           {builtin.map((b) => <Tile key={b.id} bg={b} active={activeId === b.id} onPick={pick} />)}
         </Section>
       </div>

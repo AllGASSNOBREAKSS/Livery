@@ -4,7 +4,6 @@ import { adoptMediaKey, api, discover, mediaUrl, subscribe } from "@/lib/engine"
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import type { LogoId, NameId } from "@/brand"
 import { themeById, type Theme } from "@/themes"
-import { DEFAULT_LOOK, applyLookToDocument, isLook, readSavedLook, saveLook, type LookId } from "@/lib/looks"
 
 export type View = "home" | "themes" | "wallpapers" | "apps" | "settings"
 
@@ -23,8 +22,37 @@ export type Background = { id: string; label: string; thumb?: string; badge?: st
 export type Settings = {
   startWithWindows?: boolean; keepRunning?: boolean; autoUpdate?: boolean; pauseHidden?: boolean; batterySaver?: boolean
   watchWorkshop?: boolean; weAutoDiscover?: boolean; weCustomPaths?: string[]; firstRunDone?: boolean
-  /** Studio's own look */
-  look?: LookId
+  /** Studio's look. Always "swatch" now; kept so the corner panel matches. */
+  look?: string
+  /** ISO date the Terms of use were accepted */
+  termsAccepted?: string
+  /** anonymous usage stats (install ID, version, daily active ping) */
+  telemetry?: boolean
+  /** Wallpaper Engine was connected once; Studio never asks again */
+  weConnected?: boolean
+}
+
+/**
+ * Local copy of the first-run and privacy choices. The engine may not know these keys yet (an older engine
+ * drops them), so Studio keeps them here too and treats either copy as the truth.
+ */
+type LocalPrefs = Pick<Settings, "firstRunDone" | "termsAccepted" | "telemetry" | "weConnected">
+const PREFS_KEY = "livery:prefs"
+function readPrefs(): LocalPrefs {
+  try { const v = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"); return v && typeof v === "object" ? v : {} } catch { return {} }
+}
+function savePrefs(p: LocalPrefs) {
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)) } catch { /* storage blocked: the engine copy still holds it */ }
+}
+
+/** Activity survives restarts: the newest ACTIVITY_CAP entries are kept in localStorage. */
+export const ACTIVITY_KEY = "livery:activity"
+export const ACTIVITY_CAP = 300
+function readActivity(): Activity[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(ACTIVITY_KEY) || "[]")
+    return Array.isArray(v) ? v.filter((a) => a && typeof a.text === "string" && typeof a.at === "number").slice(0, ACTIVITY_CAP) : []
+  } catch { return [] }
 }
 
 /** Engine config, version 4. */
@@ -136,10 +164,18 @@ type Store = {
   backgrounds: Background[]; uploads: Upload[]
   /** Picks a background and turns the wallpaper backdrop on. */
   pickBackground: (id: string) => void
-  /** Studio's own look. Saved in this Studio and sent to the engine as settings.look. */
-  look: LookId; setLook: (id: LookId) => void
-  /** Recent changes, newest first. */
+  /** Changes, newest first; kept across restarts (localStorage, capped). */
   activity: Activity[]
+  pushActivity: (items: Omit<Activity, "id" | "at">[]) => void
+  /** First run: the Welcome dialog was seen / the Terms of use were accepted (engine or local copy). */
+  firstRunDone: boolean; termsAccepted: string
+  acceptTerms: () => void
+  /** Anonymous usage stats, on unless turned off in Settings → Privacy. */
+  telemetry: boolean; setTelemetry: (on: boolean) => void
+  /** Wallpaper Engine was connected (once is enough). */
+  weConnected: boolean; markWeConnected: () => void
+  /** Engine version, when known. */
+  version: string
   /** Apps that are themed right now, out of the supported ones. */
   themedCount: number; supportedCount: number
   /** Effective theme id for an app (its own, or the global one). */
@@ -162,17 +198,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [perf, setPerf] = useState<any>(null)
   const [online, setOnline] = useState(false)
   const [error, setError] = useState("")
-  const [look, setLookState] = useState<LookId>(() => readSavedLook() ?? DEFAULT_LOOK)
-  const [activity, setActivity] = useState<Activity[]>([])
+  const [activity, setActivity] = useState<Activity[]>(readActivity)
+  const [prefs, setPrefs] = useState<LocalPrefs>(readPrefs)
+  const [version, setVersion] = useState("")
   const prevApps = useRef<Map<string, AppState> | null>(null)
-  const activitySeq = useRef(0)
+  const activitySeq = useRef(activity.reduce((m, a) => Math.max(m, a.id || 0), 0))
   const lookSynced = useRef(false)
   const themeNameRef = useRef("")
   const pushActivity = useCallback((items: Omit<Activity, "id" | "at">[]) => {
     if (!items.length) return
     const now = Date.now()
-    setActivity((a) => [...items.map((x) => ({ ...x, id: ++activitySeq.current, at: now })), ...a].slice(0, 30))
+    setActivity((a) => [...items.map((x) => ({ ...x, id: ++activitySeq.current, at: now })), ...a].slice(0, ACTIVITY_CAP))
   }, [])
+  useEffect(() => { try { localStorage.setItem(ACTIVITY_KEY, JSON.stringify(activity)) } catch { /* storage blocked */ } }, [activity])
+  const updatePrefs = useCallback((p: LocalPrefs) => setPrefs((old) => { const next = { ...old, ...p }; savePrefs(next); return next }), [])
   // ---- config sync ------------------------------------------------------------------------------
   // Every user action changes `cfg` in the same frame (optimistic). The write goes to the engine at most
   // every WRITE_MS. Until the engine acknowledges it, the optimistic value is laid over anything the engine
@@ -219,13 +258,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           pushActivity(nextApps.filter((a) => ATTENTION.includes(a.status)).map((a) => describeChange({ ...a, status: "installed" }, a, "")!).filter(Boolean))
         }
         prevApps.current = new Map(nextApps.map((a) => [a.id, a]))
-        // Studio's look: this Studio's saved choice wins; otherwise adopt the engine's.
-        const engineLook = state.config?.settings?.look
+        if (typeof state.version === "string") setVersion(state.version)
+        // Swatchbook is the only look: tell the engine once, so the corner panel matches Studio.
         if (!lookSynced.current) {
           lookSynced.current = true
-          const saved = readSavedLook()
-          if (!saved && isLook(engineLook)) setLookState(engineLook)
-          else if (saved && engineLook !== saved) void api("/api/config", "PATCH", { settings: { look: saved } }).catch(() => {})
+          if (state.config?.settings?.look !== "swatch") void api("/api/config", "PATCH", { settings: { look: "swatch" } }).catch(() => {})
         }
         const nextWe = state.we || { items: [], stats: {} }
         setWe((prev: any) => (sameJson(prev, nextWe) ? prev : nextWe))
@@ -305,12 +342,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", wake)
     return () => { disposed = true; off?.(); clearTimeout(tick); clearTimeout(stateTimer); clearTimeout(timer.current); document.removeEventListener("visibilitychange", wake) }
   }, [refresh, pullConfig, pushActivity])
-  useEffect(() => { applyLookToDocument(look) }, [look])
-  const setLook = useCallback((id: LookId) => {
-    setLookState(id); saveLook(id)
-    // Separate from the batched config patch, so an engine that rejects `look` never blocks other saves.
-    void api("/api/config", "PATCH", { settings: { look: id } }).catch(() => {})
-  }, [])
   const theme = useMemo(() => themeById(cfg.themeId), [cfg.themeId])
   const setTheme = (id: string) => {
     const t = themeById(id)
@@ -332,6 +363,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const themeFor = (a: AppState) => { const id = appThemeId(a); return id !== "global" ? id : cfg.themeId }
   const bg = backgrounds.find((b) => b.id === cfg.wallpaper)
   const wallpaperName = cfg.backdrop && bg ? bg.label : `${theme.name} art`
+  const st = cfg.settings || {}
+  const termsAccepted = (typeof st.termsAccepted === "string" && st.termsAccepted) || prefs.termsAccepted || ""
+  const acceptTerms = () => {
+    const at = new Date().toISOString()
+    updatePrefs({ firstRunDone: true, termsAccepted: at, telemetry: true })
+    // Separate from the batched patch: an engine that rejects the new keys must not block other saves.
+    // The local copy above already keeps the dialog from showing again.
+    setCfg((c) => mergeConfig(c, { settings: { firstRunDone: true, termsAccepted: at, telemetry: true } }))
+    void api("/api/config", "PATCH", { settings: { firstRunDone: true, termsAccepted: at, telemetry: true } })
+      .catch(() => api("/api/config", "PATCH", { settings: { firstRunDone: true } }))
+      .catch(() => {})
+      .finally(() => void refresh())
+  }
   const value: Store = {
     online, error, retry: () => { void discover().then(refresh) }, refresh,
     config: cfg, patch, we, perf, settings: cfg.settings || {},
@@ -346,7 +390,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (b && (id !== cfg.wallpaper || !cfg.backdrop)) pushActivity([{ app: b.group === "we" ? "we" : "wall", text: `Wallpaper set to ${b.label}` }])
       patch({ wallpaper: id, backdrop: true })
     },
-    look, setLook, activity,
+    activity, pushActivity,
+    firstRunDone: !!st.firstRunDone || !!prefs.firstRunDone, termsAccepted, acceptTerms,
+    telemetry: typeof st.telemetry === "boolean" ? st.telemetry : prefs.telemetry !== false,
+    setTelemetry: (on) => { updatePrefs({ telemetry: on }); patch({ settings: { telemetry: on } }) },
+    weConnected: !!st.weConnected || !!prefs.weConnected,
+    markWeConnected: () => { updatePrefs({ weConnected: true }); patch({ settings: { weConnected: true } }) },
+    version,
     themedCount: apps.filter((a) => a.status === "styled").length, supportedCount: SUPPORTED_APPS.length,
     themeFor, appThemeId, wallpaperName,
   }

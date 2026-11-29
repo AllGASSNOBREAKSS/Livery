@@ -59,3 +59,18 @@ fs.copyFileSync(path.join(root,'runtime/dist/livery-runtime.js'),path.join(root,
 const companion=path.join(root,'app/src-tauri/resources/companion');
 fs.mkdirSync(companion,{recursive:true});
 for(const f of ['manifest.json','background.js','bridge.js','runtime.js','content.js','popup.html','popup.js'])fs.copyFileSync(path.join(root,'extension',f),path.join(companion,f));
+
+// Livery's own fonts for the corner panel (Studio loads them from ui/public/fonts).
+const fontSrc = path.join(root, 'ui', 'public', 'fonts');
+const fontDst = path.join(out, 'fonts');
+fs.mkdirSync(fontDst, { recursive: true });
+for (const [re, id] of [[/coolvetica/i, 'coolvetica'], [/shadow.*dead/i, 'shadow-of-the-deads']]) {
+  const f = fs.existsSync(fontSrc) && fs.readdirSync(fontSrc).find((n) => re.test(n) && /\.(otf|ttf|woff2)$/i.test(n));
+  if (f) fs.copyFileSync(path.join(fontSrc, f), path.join(fontDst, `${id}${path.extname(f).toLowerCase()}`));
+}
+
+// Theme artwork (4K + thumbnails) is generated, not committed; render it when missing.
+const artDir = path.join(out, 'art');
+if (!fs.existsSync(artDir) || fs.readdirSync(artDir).filter((n) => n.endsWith('.jpg')).length < 20) {
+  execFileSync(process.execPath, [path.join(root, 'scripts', 'render-theme-art.mjs')], { stdio: 'inherit' });
+}

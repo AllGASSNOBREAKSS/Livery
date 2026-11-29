@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "node --test test/*.test.mjs",
-    "lint:app": "oxlint src/App.tsx src/main.tsx src/store.tsx src/views src/lib src/components/theme-tile.tsx src/components/welcome.tsx src/components/marks.tsx src/components/wordmark.tsx src/components/look-dither.tsx"
+    "lint:app": "oxlint src/App.tsx src/main.tsx src/store.tsx src/views src/lib src/components/theme-tile.tsx src/components/welcome.tsx src/components/we-connect.tsx src/components/marks.tsx src/components/wordmark.tsx src/components/look-dither.tsx"
   },
   "dependencies": {
     "@ariakit/react": "^0.4.44",

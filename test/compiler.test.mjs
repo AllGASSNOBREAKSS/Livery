@@ -6,7 +6,7 @@ import { compileThemeCss, contrastRatio, runtimeTheme, resolveLook, THEMES } fro
 
 const cfg = (p = {}) => validateConfig({ ...DEFAULT_CONFIG, ...p });
 
-test('all seven themes compile for every app with no animation and no full-screen filter', () => {
+test('all ten themes compile for every app with no animation and no full-screen filter', () => {
   for (const t of THEMES) {
     for (const p of PLATFORM_IDS) {
       const { css } = compileThemeCss(cfg({ themeId: t.id }), p);

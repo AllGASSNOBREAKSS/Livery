@@ -3,17 +3,23 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Studio fonts (files in public/fonts, see the README there). `swap` shows the fallback at once, so a missing
+   file never blocks text. */
+@font-face { font-family: "Shadow of the Deads"; src: url("/fonts/ShadowOfTheDeads.otf") format("opentype"); font-display: swap; }
+@font-face { font-family: "Coolvetica"; src: url("/fonts/Coolvetica%20Rg.otf") format("opentype"); font-weight: 100 900; font-display: swap; }
+
 :root {
-  /* Livery's own look (Settings → Appearance → App look). Paddock values here; lib/looks.ts writes the
-     active look's values onto <html> at runtime. Themed apps never get these fonts or colours. */
-  --lv-canvas: #16171B; --lv-surface: #1D1F24; --lv-raised: #24262C; --lv-line: #2E3138;
-  --lv-text: #EFEFEC; --lv-muted: #8E929A; --lv-accent: #F5C400; --lv-on-accent: #16171B;
-  --lv-ok: #46D38A; --lv-warn: #FF8A3D;
-  --lv-font: "Archivo Variable", system-ui, sans-serif;
+  /* Livery's own look (Swatchbook, the only one). lib/looks.ts writes the same values onto <html> at runtime.
+     Themed apps never get these fonts or colours. */
+  --lv-canvas: #D9DBDF; --lv-surface: #F1F2F3; --lv-raised: #FFFFFF; --lv-line: #D2D5D9;
+  --lv-text: #121316; --lv-muted: #5D6168; --lv-accent: #F2C200; --lv-on-accent: #121316;
+  --lv-ok: #1F9D55; --lv-warn: #C2410C;
+  --lv-font: "Coolvetica", "Instrument Sans Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --lv-brand: "Shadow of the Deads", "Bebas Neue", Impact, "Arial Narrow Bold", "Segoe UI Black", sans-serif;
   --lv-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --lv-radius: 8px;
-  --lv-focus: #F5C400;
-  color-scheme: dark;
+  --lv-radius: 14px;
+  --lv-focus: #121316;
+  color-scheme: light;
 
   --radius: 0.5rem;
   --background: var(--lv-canvas);
@@ -134,37 +140,54 @@
 @keyframes shimmer { 0%, 100% { opacity: 1 } 50% { opacity: .82 } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important } }
 
-/* Brand glow (title bar mark, wordmark, page titles). Only opacity/transform on small elements, so it stays
-   on the compositor. Livery's own Animations switch turns it off (html[data-motion="off"]); the OS
-   reduced-motion setting does not, at the owner's request. Paused while the window is hidden. */
-@keyframes lv-glow-pulse { 0%, 100% { opacity: .38; transform: scale(.92) } 50% { opacity: .9; transform: scale(1.06) } }
-@keyframes lv-cell-shimmer { 0%, 86%, 100% { opacity: 1 } 90% { opacity: .28 } 94% { opacity: 1 } }
-@keyframes lv-text-pulse { 0%, 100% { opacity: .35 } 50% { opacity: .85 } }
+/* Brand motion and edge glow. Transform/opacity only, so it stays on the compositor. Livery's own Animations
+   switch turns it off (html[data-motion="off"]); the OS reduced-motion setting does not, at the owner's
+   request (class selectors with !important win over the rule above). Paused while the window is hidden. */
+@keyframes lv-spin-y { from { transform: rotateY(0deg) } to { transform: rotateY(360deg) } }
+@keyframes lv-stretch-in { 0% { transform: scaleX(.3); opacity: 0 } 60% { transform: scaleX(1.14); opacity: 1 } 100% { transform: scaleX(1); opacity: 1 } }
+@keyframes lv-stretch { 0%, 100% { transform: scaleX(1) } 50% { transform: scaleX(1.08) } }
+@keyframes lv-edge-pulse { 0%, 100% { opacity: .45 } 50% { opacity: 1 } }
 @keyframes lv-fade-in { from { opacity: 0 } to { opacity: 1 } }
 @keyframes lv-fade-out { from { opacity: 1 } to { opacity: 0 } }
+@keyframes lv-rise { from { opacity: 0; transform: translateY(6px) scale(.98) } to { opacity: 1; transform: none } }
+@keyframes lv-dot { 0%, 80%, 100% { transform: scale(.5); opacity: .35 } 40% { transform: scale(1); opacity: 1 } }
+@keyframes lv-ring { to { transform: rotate(360deg) } }
 
-.lv-glow { position: relative; isolation: isolate; }
-.lv-glow::before {
-  content: ""; position: absolute; inset: -45%; z-index: -1; pointer-events: none; border-radius: 9999px;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--lv-accent) var(--lv-glow-strength, 42%), transparent), transparent);
-  opacity: .6;
-}
-.lv-glow-text { position: relative; isolation: isolate; text-shadow: 0 0 14px color-mix(in srgb, var(--lv-accent) var(--lv-glow-strength, 42%), transparent); }
-.lv-glow-text::after {
-  /* a soft accent glow behind the letters that breathes with the mark */
-  content: ""; position: absolute; inset: -40% -14%; z-index: -1; pointer-events: none; border-radius: 9999px;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--lv-accent) var(--lv-text-halo, 22%), transparent), transparent);
-  opacity: .5;
-}
-.lv-title-glow { text-shadow: 0 0 18px color-mix(in srgb, var(--lv-accent) var(--lv-title-glow, 30%), transparent); }
-html[data-look="swatch"] { --lv-glow-strength: 60%; --lv-text-halo: 34%; --lv-title-glow: 34%; }
+/* The mark turns slowly in 3D (about 8 s a turn). */
+.lv-spin-stage { perspective: 360px; display: inline-grid; place-items: center; }
+.lv-spin { display: inline-grid; transform-style: preserve-3d; will-change: transform; }
+/* The name: a stretch-in on load, then a slow breathing stretch. Origin left, so it grows away from the mark. */
+.lv-brand { font-family: var(--lv-brand); display: inline-block; transform-origin: 0 50%; letter-spacing: .02em; line-height: 1; }
 
-/* Running animations. `!important` and a class selector win over the reduced-motion rule above. */
-html:not([data-motion="off"]) .lv-glow::before { animation: lv-glow-pulse 3.6s ease-in-out infinite !important; }
-html:not([data-motion="off"]) .lv-glow-text::after { animation: lv-text-pulse 3.6s ease-in-out infinite !important; }
-html:not([data-motion="off"]) .lv-glow .lv-cell { animation: lv-cell-shimmer 7s linear infinite !important; animation-delay: var(--lv-d, 0s) !important; }
-html[data-motion="off"] .lv-glow::before, html[data-motion="off"] .lv-glow-text::after, html[data-motion="off"] .lv-glow .lv-cell { animation: none !important; }
-html.lv-hidden .lv-glow::before, html.lv-hidden .lv-glow-text::after, html.lv-hidden .lv-glow .lv-cell { animation-play-state: paused !important; }
+/* Glow on edges only: a 1 px accent line plus a soft outer halo drawn by a pseudo-element, which only fades
+   (opacity), so nothing repaints. The element's own fill never glows. */
+.lv-edge { position: relative; }
+.lv-edge::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  /* inset line and inner halo (survive overflow clipping), plus an outer halo where there is room */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lv-accent) 75%, transparent), inset 0 0 10px color-mix(in srgb, var(--lv-accent) 22%, transparent), 0 0 14px 1px color-mix(in srgb, var(--lv-accent) 34%, transparent);
+  opacity: .55; z-index: 1;
+}
+.lv-edge-soft::after { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lv-accent) 50%, transparent), 0 0 10px color-mix(in srgb, var(--lv-accent) 22%, transparent); opacity: .5; }
+/* Buttons and hover targets light their edge on hover/focus. */
+.lv-edge-hover { position: relative; }
+.lv-edge-hover::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
+  box-shadow: inset 0 0 0 1px var(--lv-accent), 0 0 12px 1px color-mix(in srgb, var(--lv-accent) 45%, transparent);
+  transition: opacity 180ms ease-out;
+}
+.lv-edge-hover:hover::after, .lv-edge-hover:focus-visible::after, .lv-edge-hover[aria-pressed="true"]::after, .lv-edge-hover[aria-current="page"]::after { opacity: 1; }
+
+html:not([data-motion="off"]) .lv-spin { animation: lv-spin-y 8s linear infinite !important; }
+html:not([data-motion="off"]) .lv-brand { animation: lv-stretch-in 900ms cubic-bezier(.2,.9,.25,1.1) both, lv-stretch 5s ease-in-out 1.2s infinite !important; }
+html:not([data-motion="off"]) .lv-edge::after { animation: lv-edge-pulse 4.2s ease-in-out infinite !important; }
+html:not([data-motion="off"]) .lv-rise { animation: lv-rise 380ms cubic-bezier(.2,.8,.2,1) both !important; }
+html:not([data-motion="off"]) .lv-dot { animation: lv-dot 1.1s ease-in-out infinite !important; }
+html:not([data-motion="off"]) .lv-ring { animation: lv-ring 1s linear infinite !important; }
+html[data-motion="off"] .lv-spin, html[data-motion="off"] .lv-brand, html[data-motion="off"] .lv-edge::after,
+html[data-motion="off"] .lv-rise, html[data-motion="off"] .lv-dot, html[data-motion="off"] .lv-ring { animation: none !important; }
+html[data-motion="off"] .lv-edge-hover::after { transition: none; }
+html.lv-hidden .lv-spin, html.lv-hidden .lv-brand, html.lv-hidden .lv-edge::after, html.lv-hidden .lv-dot, html.lv-hidden .lv-ring { animation-play-state: paused !important; }
 
 /* Cross-fading layers for wallpaper and theme changes (opacity only). */
 .lv-fade-layer { position: absolute; inset: 0; }

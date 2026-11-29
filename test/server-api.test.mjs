@@ -86,7 +86,8 @@ test('a theme payload is produced per app and paused apps get none', () =>
     assert.ok(p.css.length > 1000);
     assert.ok(p.adapter.regions.nav.length > 0);
     assert.equal(p.theme.id, engine.config.themeId);
-    assert.equal(p.wall.wall.kind, 'theme');
+    assert.equal(p.wall.wall.kind, 'image');
+    assert.equal(p.wall.wall.themeArt, true);
     assert.equal(typeof p.wall.look.dim, 'number');
     assert.ok(p.panel.backgrounds.length >= 6);
     engine.applyPatch({ perApp: { chatgpt: { enabled: false } } });

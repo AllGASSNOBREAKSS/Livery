@@ -21,10 +21,13 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown)
     method, headers: { Authorization: `Bearer ${info.token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(60000),
   })
-  const data = await res.json()
-  if (!res.ok) throw Error(data.error || `Engine returned ${res.status}`)
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw Object.assign(Error(data.error || `Engine returned ${res.status}`), { status: res.status })
   return data
 }
+
+/** HTTP status of a failed `api` call (404 means the engine does not have that route yet). */
+export const statusOf = (e: unknown) => (e && typeof e === "object" && "status" in e ? Number((e as { status: unknown }).status) : 0)
 /** Outside the desktop app (dev, tests) the media key arrives with the first state snapshot. */
 export function adoptMediaKey(key: unknown) {
   if (info && !info.media && typeof key === 'string' && key) info.media = key

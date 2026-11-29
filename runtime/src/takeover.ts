@@ -25,7 +25,7 @@ const OURS = "#livery-wallpaper, #livery-fx, #livery-panel-host"
 const MEDIA = "img, video, canvas, svg, picture, iframe, object, embed, [class*='avatar' i]"
 const CODE = "pre, .xterm, .monaco-editor, .monaco-diff-editor, [class*='terminal' i][class*='xterm' i]"
 const MENU = "[role=menu], [role=listbox], [role=dialog], [role=alertdialog], [role=tooltip], [data-radix-popper-content-wrapper] > *, .monaco-menu-container, .context-view .monaco-menu, .monaco-hover, .suggest-widget, [data-sonner-toast], [data-popover-content], [data-side][data-state=open][role]"
-const SLICE_MS = 8
+const SLICE_MS = 5
 /** Aim above 4.5:1: the 32×18 grid is coarse, real pixels under a line of text can be brighter. */
 const TARGET = 5.2
 
@@ -45,7 +45,7 @@ type Fmt = "color" | "hsl" | "rgb" | "rgbc"
 type Tok = { name: string; cls: Cls; fmt: Fmt }
 let tokens: { bySel: Map<string, Tok[]>; text: Tok[] } = { bySel: new Map(), text: [] }
 
-const SKIP_NAME = /scrollbar|shadow|code|syntax|terminal|editor|diff|hljs|shiki|chart|graph|avatar|error|warning|danger|success|destructive|caution|notice|info|selection|highlight|caret|cursor|ring-offset|gradient|minimap|debug|testing|merge|git|symbol|keybinding|badge|progress|charts|livery|lv-|tw-|radix|z-index|font|size|width|height|radius|spacing|duration|ease|opacity/i
+const SKIP_NAME = /scrollbar|shadow|code|syntax|terminal|editor|diff|hljs|shiki|chart|graph|avatar|error|warning|danger|success|destructive|caution|notice|info|selection|highlight|caret|cursor|ring-offset|gradient|minimap|debug|testing|merge|git|symbol|keybinding|badge|progress|charts|livery|lv-|tw-|radix|z-index|font|size|width|height|radius|spacing|duration|ease|opacity|max-|min-|gap|padding|margin|inset|offset|columns|basis|leading|line-height|tracking|weight|blur|scale|translate|rotate|delay|transition|animation|layout|grid|flex/i
 const KW: [Cls, RegExp][] = [
   ["surface", /bg|background|surface|sidebar|panel|card|composer|input|main|elevated|canvas|sheet|backdrop|page|shell|base(?!line)/g],
   ["text", /fg|foreground|text|content|label(?!s)|icon/g],
@@ -83,11 +83,18 @@ function formatOf(raw: string): Fmt | null {
   if (/^\d{1,3}\s+\d{1,3}\s+\d{1,3}$/.test(v)) return "rgb"
   if (/^\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}$/.test(v)) return "rgbc"
   if (/^(#|rgb|hsl|hwb|lab|lch|oklab|oklch|color\(|color-mix|var\(|transparent$|white$|black$|[a-z]+$)/i.test(v)) {
-    if (v.startsWith("var(")) return "color"
+    if (v.includes("var(")) return null
     const c = parse(v)
     return c ? "color" : null
   }
   return null
+}
+
+function resolveVar(raw: string, cs: CSSStyleDeclaration, depth = 0): string {
+  const m = /^var\(\s*(--[\w-]+)\s*(?:,\s*(.+))?\)$/.exec(raw.trim())
+  if (!m || depth > 6) return raw
+  const v = cs.getPropertyValue(m[1]).trim() || (m[2] || "").trim()
+  return v.includes("var(") ? resolveVar(v, cs, depth + 1) : v
 }
 
 /** Splits a selector list at top-level commas. */
@@ -130,7 +137,7 @@ export function collectTokens() {
       const cls = classify(name)
       if (!cls) continue
       let raw = style.getPropertyValue(name).trim()
-      if (raw.startsWith("var(")) raw = rootCs.getPropertyValue(name).trim() || raw
+      if (raw.includes("var(")) raw = resolveVar(raw, rootCs)
       const fmt = formatOf(raw)
       if (!fmt) continue
       const key = `${sel}|${name}`
@@ -489,7 +496,11 @@ function visit(el: Element, bg: RGB, region: string, pres: string, local = false
   for (let ch = el.lastElementChild; ch; ch = ch.previousElementSibling) stack.push({ el: ch, bg, region, local })
 }
 
-const tick = (fn: () => void) => setTimeout(fn, 4) as unknown as number
+let lastInput = 0
+const markInput = () => { lastInput = performance.now() }
+for (const ev of ["wheel", "scroll", "keydown", "pointermove", "touchmove"]) addEventListener(ev, markInput, { passive: true, capture: true })
+/** 5 ms of work per 16 ms, and none at all while the user is scrolling or typing. */
+const tick = (fn: () => void) => setTimeout(fn, performance.now() - lastInput < 180 ? 120 : 16) as unknown as number
 function step() {
   idle = 0
   const t0 = performance.now()

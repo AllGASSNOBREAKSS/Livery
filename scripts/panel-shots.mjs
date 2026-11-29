@@ -49,6 +49,13 @@ try {
     }
     await page.evaluate(() => window.__LIVERY__.pose(0));
   }
+  // Genie frames for the README animation (open, hold, close).
+  if (process.argv.includes('--gif')) {
+    const dir = path.join(out, 'gif'); fs.mkdirSync(dir, { recursive: true });
+    const steps = [...Array(25).keys()].map((i) => i / 24);
+    const seq = [...steps, ...Array(10).fill(1), ...steps.slice().reverse(), ...Array(6).fill(0)];
+    for (const [i, p] of seq.entries()) { await page.evaluate((v) => window.__LIVERY__.pose(v), p); await page.waitForTimeout(p === 1 ? 220 : 60); await page.screenshot({ path: path.join(dir, String(i).padStart(3, '0') + '.png'), clip: { x: 900, y: 160, width: 500, height: 700 } }) }
+  }
   // Wallpaper tab with the real Wallpaper Engine library.
   await page.evaluate(() => { window.__LIVERY__.pose(1); window.__LIVERY__.panelTab('wallpaper') });
   await page.waitForTimeout(2500);

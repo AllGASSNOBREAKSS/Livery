@@ -8,8 +8,10 @@ import { DEFAULT_CONFIG, mergeConfigPatch, resolveAppLook, themeDefaultsPatch, v
 import { ConfigStore } from '../engine/config/store.mjs';
 import { THEMES } from '../shared/themes.ts';
 
-test('exactly seven themes exist, with unique ids and no fonts', () => {
-  assert.deepEqual(THEMES.map((t) => t.id), ['smoke', 'chrome', 'terminal', 'blueprint', 'anime', 'neon', 'comic']);
+test('exactly ten themes exist, with unique ids, rendered art and no fonts', () => {
+  assert.deepEqual(THEMES.map((t) => t.id), ['smoke', 'chrome', 'terminal', 'blueprint', 'anime', 'neon', 'comic', 'lofi-dusk', 'aurora', 'sakura-moon']);
+  assert.equal(new Set(THEMES.map((t) => t.name)).size, THEMES.length);
+  for (const t of THEMES) assert.equal(t.image, `art/${t.id}.jpg`);
   for (const t of THEMES) {
     assert.equal(t.font, undefined, `${t.id} must not set a font`);
     assert.ok(['glass', 'solid'].includes(t.nav.style));

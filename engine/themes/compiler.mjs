@@ -173,7 +173,7 @@ ${P} [data-livery-region="nav"] { background: var(--lv-nav-bg) !important; backg
 ${P} [data-livery-region="nav"] :is(hr, [role="separator"]) { background: var(--lv-line) !important; border-color: var(--lv-line) !important; }
 
 /* Content shows the wallpaper; readable text through the contrast step. */
-${P} [data-livery-region="content"] { background: transparent !important; color: var(--lv-text) !important; text-shadow: var(--lv-shadow, none); }
+${P} [data-livery-region="content"] { background: transparent !important; color: var(--lv-text) !important; }
 ${P} [data-livery-region="header"] { background: transparent !important; box-shadow: none !important; border-color: var(--lv-line) !important; color: var(--lv-text) !important; }
 
 /* Composer and search: one glass box, every inner layer transparent. */
@@ -203,6 +203,7 @@ ${t.glow ? `${P} [data-livery-region="composer"]:focus-within { box-shadow: var(
 #livery-wallpaper > .lv-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
 #livery-wallpaper > .lv-media.lv-on { opacity: var(--lv-wall-opacity, 1); }
 #livery-wallpaper > .lv-shade { position: absolute; inset: 0; background: rgba(0,0,0,var(--lv-dim, 0)); }
+#livery-wallpaper > .lv-fill { position: absolute; inset: -6%; width: 112%; height: 112%; object-fit: cover; filter: blur(32px) saturate(120%); opacity: .9; }
 #livery-fx { position: fixed !important; z-index: 2147483000 !important; pointer-events: none !important; contain: strict; background: repeating-linear-gradient(0deg, rgba(0,0,0,.2) 0 1px, transparent 1px 3px); }`;
 }
 

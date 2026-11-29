@@ -1,6 +1,17 @@
 import type { CSSProperties } from "react"
 import type { Surface, Theme } from "@/themes"
 import type { AppState } from "@/store"
+import { mediaUrl } from "@/lib/engine"
+
+/**
+ * CSS background for a theme's own art. A theme may carry `image` (e.g. `art/<id>.jpg`), which the engine
+ * serves at `/api/media/theme:<id>`; the CSS `wall` stays underneath, so a missing file still shows the art.
+ */
+export function themeArt(t: Theme) {
+  const image = (t as Theme & { image?: string }).image
+  const url = image ? mediaUrl(`theme:${t.id}`) : ""
+  return url ? `url("${url}") center / cover no-repeat, ${t.wall}` : t.wall
+}
 
 export const KIND_LABEL: Record<Theme["kind"], string> = { glass: "Glass", static: "Solid", retro: "Retro", gaming: "Gaming", anime: "Anime", comic: "Comic" }
 

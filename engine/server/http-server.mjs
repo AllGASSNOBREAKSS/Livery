@@ -360,6 +360,7 @@ export class LiveryServer {
     }
 
     if (m === 'GET' && p === '/api/we') return this.json(req, res, 200, e.we.publicView());
+    if (m === 'POST' && p === '/api/we/connect') return this.json(req, res, 200, await e.connectWe());
     if (m === 'POST' && p === '/api/we/scan') {
       await e.scanWe(true);
       return this.json(req, res, 200, e.we.publicView());

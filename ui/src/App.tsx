@@ -4,10 +4,10 @@ import { MotionConfig } from "motion/react"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { StoreProvider, useStore } from "@/store"
-import { LOOKS } from "@/lib/looks"
 import { PageBoundary } from "@/views/common"
 import { Shell } from "@/views/shell"
 import { Welcome } from "@/components/welcome"
+import { WeConnectHost } from "@/components/we-connect"
 
 function Root() {
   const s = useStore()
@@ -30,13 +30,14 @@ function Root() {
   }, [])
 
   return (
-    // Motion follows the OS setting; the Animations switch in Settings turns it off for Livery too.
-    <MotionConfig reducedMotion={s.motion ? "user" : "always"}>
+    // Livery's own Animations switch decides; the OS reduced-motion setting is ignored at the owner's request.
+    <MotionConfig reducedMotion={s.motion ? "never" : "always"}>
       <div className="h-full min-h-[640px] min-w-[1000px]">
         <Shell />
       </div>
       <PageBoundary><Welcome /></PageBoundary>
-      <Toaster position="bottom-right" theme={LOOKS[s.look].dark ? "dark" : "light"} />
+      <PageBoundary><WeConnectHost /></PageBoundary>
+      <Toaster position="bottom-right" theme="light" />
     </MotionConfig>
   )
 }

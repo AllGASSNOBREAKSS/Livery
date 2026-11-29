@@ -1,55 +1,89 @@
 # Livery
 
-**Windows v2 local build.** A public v2 release has not been published yet; use the locally generated installer described below.
+**Your AI apps, your look.** Livery puts your wallpapers and a glass theme behind ChatGPT, Codex, Antigravity, DeepSeek, OpenCode, Cursor and Grok on Windows, with a corner panel inside each app to change it in one click.
 
-Livery adds glass themes, fonts, wallpapers and a corner panel to supported AI dashboards. Its Windows app lives in the tray. Host application files, signed binaries and `app.asar` are never modified.
+Livery only changes how the apps *look*. It never changes their fonts, never touches what you type or what the agent answers, and never modifies the apps' files.
 
-![Livery Studio design](docs/screens/01-studio.png)
+![Antigravity with Livery](docs/readme/app-antigravity-anime-dark.jpg)
 
-## Install and open
+## How it works
 
-Run `Livery_2.0.0_x64-setup.exe`. No administrator account or separate Node installation is required. Search **Livery** in Start to reopen it; closing the window keeps it in the tray. Use **Quit completely** to remove the runtime styling and stop the engine. Unsigned Windows installers may show SmartScreen: inspect the source and publisher, then use **More info → Run anyway** if you trust this local build.
+1. Install Livery and accept the Terms. It lives in the tray and starts with Windows.
+2. Open your AI apps the way you always do. Livery notices each supported app as it opens and themes it within a few seconds. No restarts, no extra clicks.
+3. Pick a theme and a wallpaper once. Livery remembers them, even a year later.
 
-## Dashboards
+| ChatGPT / Codex | DeepSeek | OpenCode |
+|---|---|---|
+| ![ChatGPT](docs/readme/app-chatgpt-smoke-dark.jpg) | ![DeepSeek](docs/readme/app-deepseek-anime-dark.jpg) | ![OpenCode](docs/readme/app-opencode-smoke-dark.jpg) |
 
-- DeepSeek Harness, Kimi web, Ollama, Antigravity, OpenCode, Hermes and Grok use runtime CDP or WebView2 connections.
-- An already running app without a debugging connection needs an explicit **Relaunch with Livery** click. Save drafts first. Livery does not relaunch apps automatically.
-- **Claude Desktop opens your installed dashboard without debugging flags. It cannot be themed through the current runtime-only approach.** The separate **Open web Glass window** action is optional and uses its own browser profile; sign in manually.
-- The installed production Cursor build also rejects debugging switches. Livery opens Cursor normally and shows native theming as unavailable.
-- ChatGPT/Codex compatibility and any remaining live verification gaps are recorded in `HANDOFF.md`. A connected runtime alone is not proof that the renderer works.
+## The corner panel
 
-## Controls
+A small orb sits in the bottom-right corner of every themed app and steps aside when a button is under it. Click it and the panel opens with a macOS-style genie animation, glass all the way through.
 
-The bottom-right Grain mark opens the quick panel. Select any of the 40 themes, pick a background, adjust tweaks, or pause individual apps. `Esc` closes the panel; `Ctrl+Alt+Space` toggles it in the focused supported dashboard. Settings → **Full genie animation** explicitly enables the funnel animation even when Windows requests reduced motion.
+| Opening | Themes | Wallpapers |
+|---|---|---|
+| ![Genie](docs/readme/genie.gif) | ![Theme tab](docs/readme/panel-theme.png) | ![Wallpaper tab](docs/readme/panel-wallpaper.png) |
 
-Uploads require at least 2560×1440, a landscape ratio of 1.5–3.6, and a size no larger than 512 MB. Wallpaper Engine is scanned locally; removed subscriptions and an empty workshop are shown explicitly. Web and executable wallpapers are skipped.
+- **Theme:** ten themes, one click.
+- **Wallpaper:** every Wallpaper Engine wallpaper, your own images and the built-ins. Switching fades in at once, using a thumbnail first and the full-quality file a moment later.
+- **Opacity, Blur, Dim:** live sliders.
 
-## Browser companion
+## Livery Studio
 
-Load the bundled `companion` folder as an unpacked extension using your browser's extension manager. Open Livery Settings → **Show Companion pairing code**, then paste that code into the extension popup. Treat the code as private. The companion and desktop use the same runtime; no account or cloud service is involved.
+| Welcome | Home | Themes |
+|---|---|---|
+| ![Welcome](docs/readme/studio-01-welcome.jpg) | ![Home](docs/readme/studio-10-home.jpg) | ![Themes](docs/readme/studio-11-themes.jpg) |
+| **Wallpapers** | **Apps** | **Settings** |
+| ![Wallpapers](docs/readme/studio-12-wallpapers.jpg) | ![Apps](docs/readme/studio-13-apps.jpg) | ![Settings](docs/readme/studio-14-settings.jpg) |
 
-## Build and verify
+Studio and every corner panel stay in sync in real time.
+
+## Themes
+
+Graphite Haze, Liquid Mercury, Phosphor CRT, Midnight Blueprint, Pastel Skies, Neon Overdrive, Kapow Comic, Lo-fi Dusk, Aurora Borealis and Sakura Moonrise. Each theme has its own 4K artwork. Glass themes blur the sidebar and the prompt bar; static themes use solid colours. Text colours adjust automatically so they stay readable over any wallpaper.
+
+## Wallpaper Engine
+
+Click **Connect Wallpaper Engine** once. Livery finds your Steam libraries, lists every wallpaper and remembers the connection. Wallpapers you subscribe to later show up on their own.
+
+- **Videos** play live, re-encoded once to your screen size at 30 fps, and pause when the app is minimized.
+- **Animated previews** of scenes and web wallpapers play as loops. Other scenes show their artwork.
+- **Wallpapers with a different shape** (square or portrait) are shown whole over a soft blurred copy, never stretched or zoomed.
+- **Uploads:** images and videos at least 1920×1080, landscape, any file size.
+
+## Supported apps
+
+| App | How |
+|---|---|
+| ChatGPT and Codex, Antigravity, DeepSeek, OpenCode, Grok | Themed automatically when they open |
+| Cursor | Only when its build allows Livery's connection |
+| Claude | In the browser, with the Livery Companion extension |
+
+## Privacy and security
+
+- **Livery never reads, stores or sends** your chats, prompts, API keys, passwords, accounts or subscription details. It only sets colours and backgrounds.
+- **The local server** listens on 127.0.0.1 only. Every request needs a per-launch token, and browser origins are checked. Wallpaper and font requests from apps accept plain ids only, never file paths.
+- **The in-app panel** can only change the look: theme, wallpaper, opacity, blur and dim. It cannot change settings, other apps or anything outside Livery.
+- **App connections:** apps are opened with Chromium's local debugging port on 127.0.0.1, which only programs already running on your PC can reach. Livery never touches app files, signed binaries or `app.asar`.
+- **Updates** are signed and checked against Livery's public key before they install.
+- **Usage stats:** at most one anonymous ping a day (a random install id and the app version), sent only after you accept the Terms and only if a stats address is configured. You can turn it off in Settings → Privacy. Download counts come from GitHub releases: `node scripts/download-stats.mjs`.
+
+## Performance
+
+Idle: under 1% CPU and about 80 MB of memory in total. Theming work runs in short slices and pauses while you scroll or type, so the apps and their agents keep full speed. The wallpaper is one GPU layer and pauses when the app is hidden.
+
+## Build from source
 
 ```powershell
-npm ci
-npm --prefix ui ci
-npm --prefix runtime ci
-npm run prepare:resources
-npm run build:engine
-npm --prefix ui run build
+npm ci; npm ci --prefix ui; npm ci --prefix runtime
 npm run test:all
-cargo test --locked --manifest-path app/src-tauri/Cargo.toml
-npm run release:local
+npm run release:local   # signed NSIS installer in app/src-tauri/target/release/bundle/nsis
 ```
 
-`release:local` reads the local updater key from `~/.livery-keys/livery-updater.key` if the signing environment variable is absent. It never prints or uploads that key. Release CI creates a **draft** release. Public release approval and the `TAURI_SIGNING_PRIVATE_KEY` GitHub secret remain owner actions. The updater is configured for signed GitHub manifests; an end-to-end published update must be verified before calling release acceptance complete.
+Livery's own fonts: drop `ShadowOfTheDeads.otf` and `Coolvetica Rg.otf` into `ui/public/fonts/` before building.
 
-To add the key yourself: open the repository's **Settings → Secrets and variables → Actions → New repository secret**, name it `TAURI_SIGNING_PRIVATE_KEY`, and paste the local key file's contents. `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` is empty for the existing local key. Never put either value in source control or a chat.
+Tools: `scripts/audit.mjs` (opacity, contrast, seams and composer checks on live apps), `scripts/panel-shots.mjs` (panel and genie captures), `scripts/switch-latency.mjs`, `scripts/recon.mjs`.
 
-## Privacy and removal
+## License
 
-Configuration, logs and wallpapers stay in `%APPDATA%\Livery`. Normal theming uses localhost and the host's own debugging protocol. Update checks contact GitHub; opening online dashboards uses their normal services. No chats, screenshots or wallpaper files are uploaded by Livery.
-
-Remove Livery through Windows **Settings → Apps → Installed apps**. The uninstaller restores backed-up shortcuts, removes autostart, and asks whether to keep your settings and uploads.
-
-The repository still uses its historical GitHub URL. If the owner renames it, GitHub redirects that address. Livery is GPL-3.0; bundled font and icon licenses remain with their upstream packages.
+GPL-3.0.

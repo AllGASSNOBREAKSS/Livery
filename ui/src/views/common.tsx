@@ -1,26 +1,23 @@
 import { Component, Fragment, createContext, useContext, useEffect, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { ImageIcon } from "lucide-react"
-import { useStore, type Activity, type AppState, type AppStatus } from "@/store"
-import { LOOKS } from "@/lib/looks"
+import type { Activity, AppState, AppStatus } from "@/store"
+import { LOOK } from "@/lib/looks"
 import { BrandLogo } from "@/logos"
 import { Mark } from "@/components/marks"
 import { cn } from "@/lib/utils"
 
-/** Where the current page's header goes. Each look's shell places this slot differently. */
+/** Where the current page's header goes (a slot in the shell). */
 export const HeaderSlot = createContext<HTMLElement | null>(null)
 
-/** Page header: a title, one sentence and the page's primary action. Rendered into the shell's header slot. */
+/** Page header: a title, one plain sentence saying what the page is for, and the page's main action. */
 export function PageHeader({ title, children, right }: { title: string; children?: ReactNode; right?: ReactNode }) {
   const slot = useContext(HeaderSlot)
-  const s = useStore()
-  const look = LOOKS[s.look]
-  const size = s.look === "paddock" ? 40 : s.look === "swatch" ? 26 : 20
   const node = (
-    <div className={cn("flex w-full items-end justify-between gap-6", s.look === "cockpit" && "items-center")}>
+    <div className="flex w-full items-end justify-between gap-6">
       <div className="flex min-w-0 flex-col">
-        <h1 className="lv-title-glow leading-[0.95]" data-testid="page-title" style={{ ...look.display, fontSize: size }}>{title}</h1>
-        {children && <p className={cn("mt-1.5 text-[13px] text-dim", s.look === "paddock" ? "max-w-[520px]" : "max-w-[640px]")}>{children}</p>}
+        <h1 className="leading-[0.95]" data-testid="page-title" style={{ ...LOOK.display, fontSize: 26 }}>{title}</h1>
+        {children && <p className="mt-1.5 max-w-[640px] text-[13px] text-dim" data-testid="page-intro">{children}</p>}
       </div>
       {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
     </div>
@@ -28,16 +25,24 @@ export function PageHeader({ title, children, right }: { title: string; children
   return slot ? createPortal(node, slot) : node
 }
 
-/** Opaque, matte surface. Corner radius follows the look. */
-export function Panel({ title, action, children, className, flush = false }: { title?: string; action?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
+/** A section heading with a one-line explanation under it. */
+export function SectionHead({ title, desc, action, as: H = "h2" }: { title: string; desc?: ReactNode; action?: ReactNode; as?: "h2" | "h3" }) {
   return (
-    <section className={cn("flex flex-col gap-4 rounded-[var(--lv-radius)] bg-surface ring-1 ring-line", !flush && "p-5", className)}>
-      {(title || action) && (
-        <div className="flex items-center justify-between gap-3">
-          {title && <h2 className="text-[13px] font-semibold">{title}</h2>}
-          {action}
-        </div>
-      )}
+    <div className="flex items-start justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <H className="text-[15px] font-semibold">{title}</H>
+        {desc && <p className="text-[12.5px] leading-snug text-dim">{desc}</p>}
+      </div>
+      {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+    </div>
+  )
+}
+
+/** Opaque, matte surface with a softly glowing edge. `desc` is the section's one-line explanation. */
+export function Panel({ title, desc, action, children, className, flush = false }: { title?: string; desc?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
+  return (
+    <section className={cn("lv-edge lv-edge-soft flex flex-col gap-4 rounded-[var(--lv-radius)] bg-surface ring-1 ring-line", !flush && "p-5", className)}>
+      {(title || action) && <SectionHead title={title || ""} desc={desc} action={action} />}
       {children}
     </section>
   )
@@ -99,8 +104,7 @@ export function ago(at: number, now: number) {
 }
 
 export function ActivityIcon({ a, boxed = false }: { a: Activity; boxed?: boolean }) {
-  const s = useStore()
-  const look = LOOKS[s.look]
+  const look = LOOK
   const inner = a.app === "we" || a.app === "wall"
     ? <ImageIcon className="size-3.5 shrink-0" />
     : a.app === "livery"
@@ -112,6 +116,25 @@ export function ActivityIcon({ a, boxed = false }: { a: Activity; boxed?: boolea
 
 export function ActivityEmpty({ className }: { className?: string }) {
   return <p className={cn("text-[12.5px] leading-snug text-dim", className)}>Nothing yet. Theme changes and app news show up here.</p>
+}
+
+export type ActivityGroup = { label: "Today" | "Yesterday" | "Recent" | "History"; items: Activity[] }
+
+/** Splits activity (newest first) into Today, Yesterday, Recent (the last 7 days) and History (older). */
+export function groupActivity(items: Activity[], now = Date.now()): ActivityGroup[] {
+  const day = new Date(now); day.setHours(0, 0, 0, 0)
+  const today = day.getTime(), yesterday = today - 86400000, week = today - 6 * 86400000
+  const groups: ActivityGroup[] = [{ label: "Today", items: [] }, { label: "Yesterday", items: [] }, { label: "Recent", items: [] }, { label: "History", items: [] }]
+  for (const a of items) groups[a.at >= today ? 0 : a.at >= yesterday ? 1 : a.at >= week ? 2 : 3].items.push(a)
+  return groups.filter((g) => g.items.length)
+}
+
+/** Time for an activity line: relative today, the time of day yesterday, the date further back. */
+export function activityTime(at: number, now: number, group: ActivityGroup["label"]) {
+  if (group === "Today") return ago(at, now)
+  const d = new Date(at)
+  if (group === "Yesterday") return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+  return d.toLocaleDateString([], { month: "short", day: "numeric" })
 }
 
 /** Keeps a broken page from blanking the window: shows a card with a Reload button instead. */

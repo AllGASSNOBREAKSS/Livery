@@ -92,3 +92,13 @@ npm run release:local
 - **Claude Halo / Claude in a Livery window:** dropped from the plan at the owner's request. Claude stays supported as in 2.1 (browser companion).
 - **Resources:** idle after install, 0% CPU and 81 MB private memory in total (shell 8 MB, engine 73 MB).
 - **Open:** a regression audit for ChatGPT/Codex, Antigravity and Cursor (their windows were closed during this session); Grok's chat page (only its own update dialog was showing); the 2-hour soak; and a published-update test, which needs the owner's approval for a release.
+
+## v2.3.0 — 2026-11-29 (installed, merged to main)
+
+- **Auto-attach** (engine/platforms/auto-attach.mjs): one tasklist call every 4 s. A supported app that opens without the connection is reopened once with it (about 8–10 s from launch to themed, verified with Grok). Apps already open when Livery starts are reopened too (settings.autoAttachRunning, default on). Claude and Cursor are never touched. 10-minute cooldown per app. Only the real engine (main.mjs) runs it; tests and scripts never do.
+- **Studio:** Swatchbook is the only look. Fonts: Shadow of the Deads (name) and Coolvetica (text), expected in ui/public/fonts; they are not on the PC yet, so fallbacks are used. Welcome and Terms on first run; Connect Wallpaper Engine (POST /api/we/connect, settings.weConnected); activity grouped Today/Yesterday/Recent/History.
+- **Themes:** 10 themes with 4K art in resources/engine/art (scripts/render-theme-art.mjs, run by prepare-resources when missing).
+- **Corner panel:** always glass, including the genie ghost. Safe sizing on any screen. The orb stays bottom-right and steps up past buttons. It uses the fonts via font:<id> blobs. Every wallpaper is listed in a virtualized grid.
+- **Wallpapers:** GIFs play as looping video. A mismatched aspect is shown whole over a blurred fill. Switching fades to the thumbnail first.
+- **Fixes:** var() layout tokens are never replaced (this caused one-letter-per-line messages). The sweep uses 5 ms slices and pauses during scroll/typing. The content text-shadow was removed.
+- **Security:** host messages accept only the panel look keys; uploads from pages were removed; media keys are validated as ids. Telemetry (engine/telemetry.mjs) is off until a URL is set (LIVERY_TELEMETRY_URL); download counts come from scripts/download-stats.mjs.

@@ -30,6 +30,16 @@ let root: ShadowRoot | null = null
 let current: Payload | null = null
 let api: { toggle(): void; refresh(): void; isOpen(): boolean; busy(): boolean; pose(p: number): void; frames(): number[]; tab(t: "theme" | "wallpaper"): void } | null = null
 let working = false
+const loaded = new Set<string>()
+/** Livery's own fonts reach the page as blobs (host CSPs block font URLs) and become FontFaces. */
+async function loadFont(key: string, family: string) {
+  if (loaded.has(key)) return
+  const url = blobUrl(key)
+  if (!url) return
+  loaded.add(key)
+  try { const f = new FontFace(family, `url(${url})`, { display: "swap" }); await f.load(); document.fonts.add(f) } catch { /* fallback fonts */ }
+}
+onBlob((k) => { if (k === "font:coolvetica") void loadFont(k, "Coolvetica"); if (k === "font:shadow-of-the-deads") void loadFont(k, "Shadow of the Deads") })
 let workTimer = 0
 
 function patch(v: Record<string, unknown>) {
@@ -157,10 +167,10 @@ function Body({ m, ghost = false, close, setTab }: { m: Model; ghost?: boolean; 
     rows[j].focus()
   }
   const El = (ghost ? "div" : "button") as "button"
-  return <div class="shell lv-blur" style={{ fontFamily: sk.font, color: sk.text, borderRadius: `${sk.radius}px`, background: ghost ? sk.solid : sk.glass, boxShadow: `${sk.edge}, ${sk.shadow}` }}>
+  return <div class="shell lv-blur" style={{ fontFamily: sk.font, color: sk.text, borderRadius: `${sk.radius}px`, background: sk.glass, boxShadow: `${sk.edge}, ${sk.shadow}` }}>
     <div class="head">
       <span class="glow" style={{ ["--glow" as string]: sk.accent }}><Mark id={sk.mark} size={22} ink={sk.ink} /></span>
-      <span class="title" style={{ ["--glow" as string]: sk.accent }}>Livery</span>
+      <span class="title" style={{ ["--glow" as string]: sk.accent, fontFamily: '"Shadow of the Deads", "Coolvetica", system-ui' }}>Livery</span>
       <span class="chip" style={{ background: sk.line }}>
         {logo ? <img src={logo} alt="" width={13} height={13} /> : null}
         <span>{st.appName}</span>
@@ -186,7 +196,7 @@ function Body({ m, ghost = false, close, setTab }: { m: Model; ghost?: boolean; 
         {THEMES.map((t) => {
           const on = t.id === st.themeId
           return <El class="trow" role={ghost ? undefined : "option"} aria-selected={ghost ? undefined : on} tabIndex={ghost ? undefined : on ? 0 : -1} onKeyDown={ghost ? undefined : onRowKey} onClick={ghost ? undefined : () => patch({ themeId: t.id })} style={{ borderRadius: `${sk.rowRadius}px`, background: on ? sk.line : "transparent", color: sk.text }}>
-            <span class="sw" style={{ background: t.wall }} />
+            <span class="sw" style={{ background: blobUrl(`theme:${t.id}`) ? `center/cover url(${blobUrl(`theme:${t.id}`)})` : t.wall }} />
             <span class="tname">{t.name}</span>
             <span class="kind" style={{ color: sk.muted }}>{KIND[t.kind] || t.kind}</span>
             <span class="check" style={{ color: sk.accent }}>{on ? "✓" : ""}</span>
@@ -223,15 +233,18 @@ function Panel() {
   const genie = useRef<Genie | null>(null)
   const ghostKey = useRef("")
   const p = current!, st = p.panel!
-  const sk = SKINS[st.look || "paddock"] || SKINS.paddock
-  const [left, setLeft] = useState(() => { try { return localStorage.getItem(`livery:orb:${p.platformId}`)?.includes("l") ?? false } catch { return false } })
+  const sk = { ...SKINS.swatch, font: '"Coolvetica", "Instrument Sans Variable", "Segoe UI", system-ui' }
+  const left = false
+  const orbLift = useRef(0)
+  const [, setLift] = useState(0)
   const model: Model = { st, tab, sk, appId: p.platformId, working }
 
   const geom = (): Geometry => {
-    const h = Math.min(540, innerHeight - 100)
-    const x = left ? EDGE : innerWidth - EDGE - W, y = innerHeight - 74 - h
-    const tx = left ? 20 + ORB / 2 : innerWidth - 20 - ORB / 2, ty = innerHeight - 20 - ORB / 2
-    return { x, y, w: Math.min(W, innerWidth - 2 * EDGE), h, tx, ty }
+    const w = Math.max(240, Math.min(W, innerWidth - 2 * EDGE))
+    const h = Math.round(Math.max(220, Math.min(540, innerHeight - 96 - orbLift.current)))
+    const x = Math.round(innerWidth - EDGE - w), y = Math.round(Math.max(8, innerHeight - 70 - orbLift.current - h))
+    const tx = innerWidth - 18 - ORB / 2, ty = innerHeight - 18 - orbLift.current - ORB / 2
+    return { x, y, w, h, tx, ty }
   }
   const settle = (open: boolean) => {
     setExtraBlur(open ? 1 : 0)
@@ -275,22 +288,44 @@ function Panel() {
     const onFocus = (e: FocusEvent) => { const t = e.target as HTMLElement; if (kb && t?.setAttribute) { t.setAttribute("data-focus-visible", ""); t.addEventListener("blur", () => t.removeAttribute("data-focus-visible"), { once: true }) } }
     const vis = () => { if (document.hidden && genie.current?.open) genie.current.run(0) }
     const fs = () => { if (orb.current) orb.current.hidden = !!document.fullscreenElement }
-    const resize = () => { genie.current?.layout(); ghostKey.current = ""; renderGhost() }
+    const resize = () => { avoid(); genie.current?.layout(); ghostKey.current = ""; renderGhost() }
+    const regions = () => setTimeout(avoid, 300)
+    addEventListener("livery:regions", regions)
+    setTimeout(avoid, 1200)
     document.addEventListener("keydown", onKey, true)
     root?.addEventListener("pointerdown", onPointer, true)
     root?.addEventListener("focusin", onFocus as EventListener)
     document.addEventListener("visibilitychange", vis)
     document.addEventListener("fullscreenchange", fs)
     addEventListener("resize", resize, { passive: true })
-    const off = onBlob((k) => { if ((k.startsWith("thumb:") || k.startsWith("logo:")) && !genie.current?.animating()) { ghostKey.current = ""; rerender((n) => n + 1) } })
+    const off = onBlob((k) => { if ((k.startsWith("thumb:") || k.startsWith("logo:") || k.startsWith("theme:")) && !genie.current?.animating()) { ghostKey.current = ""; rerender((n) => n + 1) } })
     return () => { document.removeEventListener("keydown", onKey, true); document.removeEventListener("visibilitychange", vis); document.removeEventListener("fullscreenchange", fs); removeEventListener("resize", resize); off(); genie.current?.destroy() }
   }, [])
 
   useEffect(() => {
-    need([`logo:${p.platformId}`, ...st.backgrounds.slice(0, 12).map((b) => b.thumb), st.backgrounds.find((b) => b.id === st.wallpaper)?.thumb])
+    need(["font:coolvetica", "font:shadow-of-the-deads", ...THEMES.map((t) => `theme:${t.id}`), `logo:${p.platformId}`, ...st.backgrounds.slice(0, 12).map((b) => b.thumb), st.backgrounds.find((b) => b.id === st.wallpaper)?.thumb])
     genie.current?.layout()
     renderGhost()
   })
+
+  function avoid() {
+    if (genie.current?.open || genie.current?.animating()) return
+    const hostEl = host
+    let lift = 0
+    for (let i = 0; i < 12; i++) {
+      const cx = innerWidth - 18 - ORB / 2, cy = innerHeight - 18 - lift - ORB / 2
+      const pts = [[cx, cy], [cx - ORB / 2 + 4, cy], [cx, cy - ORB / 2 + 4], [cx, cy + ORB / 2 - 4]]
+      const hit = pts.some(([x, y]) => {
+        if (hostEl) hostEl.style.display = "none"
+        const el = document.elementFromPoint(x, y)
+        if (hostEl) hostEl.style.display = ""
+        return !!el?.closest("button, a, input, textarea, select, [role=button], [contenteditable]:not([contenteditable=false])")
+      })
+      if (!hit) break
+      lift += 28
+    }
+    if (lift !== orbLift.current) { orbLift.current = lift; setLift(lift); genie.current?.layout(); ghostKey.current = "" }
+  }
 
   function drag(e: PointerEvent) {
     const b = e.currentTarget as HTMLButtonElement, start = { x: e.clientX, y: e.clientY }
@@ -300,10 +335,6 @@ function Panel() {
     const up = (ev: PointerEvent) => {
       b.removeEventListener("pointermove", move); b.removeEventListener("pointerup", up)
       if (!moved) return
-      const l = ev.clientX < innerWidth / 2
-      if (genie.current?.open) genie.current.run(0)
-      setLeft(l)
-      try { localStorage.setItem(`livery:orb:${p.platformId}`, l ? "bl" : "br") } catch { /* storage blocked */ }
       b.onclick = (event) => { event.preventDefault(); event.stopImmediatePropagation(); b.onclick = null }
     }
     b.addEventListener("pointermove", move); b.addEventListener("pointerup", up)
@@ -318,7 +349,7 @@ function Panel() {
     <div ref={real} class="real" data-blur="off" style={{ left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` }}>
       <Body m={model} close={() => genie.current?.run(0)} setTab={setTab} />
     </div>
-    <button ref={orb} class="orb" style={{ [left ? "left" : "right"]: "20px", bottom: "20px" }} aria-label="Livery" aria-expanded="false" onPointerDown={drag} onClick={() => genie.current?.toggle()}>
+    <button ref={orb} class="orb" style={{ right: "18px", bottom: `${18 + orbLift.current}px` }} aria-label="Livery" aria-expanded="false" onPointerDown={drag} onClick={() => genie.current?.toggle()}>
       <span class="halo" style={{ ["--glow" as string]: sk.accent }} />
       <span class="glow" style={{ ["--glow" as string]: sk.accent }}><Mark id={sk.mark} size={26} ink="#F4F4F2" /></span>
       {pip && <span class={working ? "pip pulse" : "pip"} style={{ background: pip }} />}

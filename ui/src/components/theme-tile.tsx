@@ -2,14 +2,14 @@ import { useRef } from "react"
 import { motion, useMotionValue, useSpring, useTransform } from "motion/react"
 import { Check } from "lucide-react"
 import type { Theme } from "@/themes"
-import { KIND_LABEL, inkFor, surfaceStyle } from "@/lib/look"
+import { KIND_LABEL, inkFor, surfaceStyle, themeArt } from "@/lib/look"
 import { cn } from "@/lib/utils"
 
 /** Mini rendering of a theme: its art, its nav panel, its composer and its accent. */
 export function ThemeSwatch({ t, className }: { t: Theme; className?: string }) {
   const ink = inkFor(t)
   return (
-    <div className={cn("relative isolate overflow-hidden", className)} style={{ background: t.wall }}>
+    <div className={cn("relative isolate overflow-hidden", className)} style={{ background: themeArt(t) }}>
       <div className="absolute top-0 bottom-0 left-0 flex w-[26%] flex-col gap-[6%] p-[4%]" style={surfaceStyle(t.nav)}>
         {[70, 55, 62].map((w, i) => <span key={i} className="h-[6%] rounded-full" style={{ width: `${w}%`, background: ink, opacity: .35 }} />)}
       </div>

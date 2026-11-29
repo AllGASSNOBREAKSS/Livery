@@ -9,7 +9,7 @@ import { useStore, type AppState } from "@/store"
 import { THEMES, themeById } from "@/themes"
 import { BrandLogo } from "@/logos"
 import { cn } from "@/lib/utils"
-import { PageHeader, Panel, StatusDot, appDetail } from "./common"
+import { PageHeader, Panel, SectionHead, StatusDot, appDetail } from "./common"
 
 export function AppsView() {
   const s = useStore()
@@ -31,10 +31,11 @@ export function AppsView() {
   return (
     <>
       <PageHeader title="Apps"
-        right={<Button className="h-9 rounded-[6px] px-4 font-semibold" disabled={busy} onClick={rescan}><RefreshCw className={cn(busy && "animate-spin")} /> Look for apps</Button>}>
+        right={<Button className="lv-edge-hover h-9 rounded-[8px] px-4 font-semibold" disabled={busy} onClick={rescan}><RefreshCw className={cn(busy && "animate-spin")} /> Look for apps</Button>}>
         Your AI apps. Every one uses your theme; turn one off or give it its own.
       </PageHeader>
       <Panel flush className="gap-0 overflow-hidden">
+        <div className="border-b border-line px-5 py-4"><SectionHead title="Supported apps" desc="The switch turns Livery on or off for that app. The menu gives it its own theme instead of the one you picked." /></div>
         {s.apps.length === 0 && <p className="p-6 text-[13px] text-dim">No supported AI apps found on this PC yet.</p>}
         {s.apps.map((a, i) => {
           // Studio's own switch wins over the last app snapshot, so a flip shows the same frame.
