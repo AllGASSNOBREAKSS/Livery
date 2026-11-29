@@ -1,6 +1,6 @@
 [package]
 name = "livery"
-version = "2.4.4"
+version = "2.4.7"
 description = "Livery: glass themes for your AI apps"
 edition = "2021"
 license = "GPL-3.0"
@@ -33,7 +33,7 @@ rand = "0.8"
 tokio = { version = "1", features = ["time"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Power", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Power", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry", "Win32_Graphics_Dwm"] }
 
 [profile.release]
 codegen-units = 1

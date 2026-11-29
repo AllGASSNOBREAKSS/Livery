@@ -2,6 +2,7 @@
 //! engine sidecar. Everything that themes apps lives in the engine; this process stays small.
 
 mod engine;
+mod overlay;
 mod win;
 
 use engine::{Engine, SharedEngine};
@@ -463,11 +464,12 @@ pub fn run() {
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(tauri_plugin_window_state::StateFlags::SIZE | tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::MAXIMIZED).build())
+        .plugin(tauri_plugin_window_state::Builder::new().with_denylist(&[overlay::LABEL]).with_state_flags(tauri_plugin_window_state::StateFlags::SIZE | tauri_plugin_window_state::StateFlags::POSITION | tauri_plugin_window_state::StateFlags::MAXIMIZED).build())
         .plugin(tauri_plugin_opener::init())
         .manage(eng.clone())
         .manage(Shell::default())
-        .invoke_handler(tauri::generate_handler![get_engine, show_window, hide_window, quit_app, get_autostart, set_autostart, check_update, install_update, perf_snapshot])
+        .manage(overlay::Overlay::default())
+        .invoke_handler(tauri::generate_handler![get_engine, show_window, hide_window, quit_app, get_autostart, set_autostart, check_update, install_update, perf_snapshot, overlay::overlay_hit, overlay::overlay_ready, overlay::overlay_log])
         .setup(move |app| {
             let handle = app.handle().clone();
             if std::env::args().any(|a| a == "--quit") { handle.exit(0); return Ok(()); }
@@ -495,6 +497,8 @@ pub fn run() {
                     });
                 }
             }
+            // Livery's corner panel over Claude Desktop (Claude itself is themed through its plugin API).
+            if let Err(e) = overlay::create(&handle) { log::warn!("claude panel window: {e}"); }
             watch_power(handle.clone());
             if hidden { hide_main(&handle); }
             schedule_updates(handle.clone());
@@ -503,6 +507,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == overlay::LABEL { api.prevent_close(); return; }
                 // Closing hides to the tray; the engine keeps apps themed.
                 api.prevent_close();
                 close_main(window.app_handle());

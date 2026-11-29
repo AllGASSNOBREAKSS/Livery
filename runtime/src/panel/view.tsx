@@ -28,7 +28,7 @@ const W = 320, EDGE = 16, ORB = 46
 let host: HTMLDivElement | null = null
 let root: ShadowRoot | null = null
 let current: Payload | null = null
-let api: { toggle(): void; refresh(): void; isOpen(): boolean; busy(): boolean; pose(p: number): void; frames(): number[]; tab(t: "theme" | "wallpaper"): void } | null = null
+let api: { toggle(): void; refresh(): void; isOpen(): boolean; busy(): boolean; pose(p: number): void; frames(): number[]; tab(t: "theme" | "wallpaper"): void ; rects: () => { orb: number[] | null; panel: number[] | null }} | null = null
 let working = false
 const loaded = new Set<string>()
 /** Livery's own fonts reach the page as blobs (host CSPs block font URLs) and become FontFaces. */
@@ -50,7 +50,9 @@ function patch(v: Record<string, unknown>) {
   api?.refresh()
 }
 
-export function panelStatus() { return { mounted: !!host?.isConnected, open: api?.isOpen() ?? false, animating: api?.busy() ?? false, frames: api?.frames() ?? [] } }
+const box = (el?: Element | null) => { const r = el?.getBoundingClientRect(); return r && r.width ? [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] : null }
+/** Where the orb and the open panel are (CSS px), for a host window that passes other clicks through. */
+export function panelStatus() { const r = api?.rects(); return { mounted: !!host?.isConnected, open: api?.isOpen() ?? false, animating: api?.busy() ?? false, frames: api?.frames() ?? [], orb: r?.orb ?? null, panel: r?.panel ?? null } }
 /** Test hook: render one exact genie pose (0 closed … 1 open). */
 export function panelPose(p: number) { api?.pose(p) }
 /** Test hook: switch the panel tab. */
@@ -233,7 +235,7 @@ function Panel() {
   const genie = useRef<Genie | null>(null)
   const ghostKey = useRef("")
   const p = current!, st = p.panel!
-  const sk: Skin = { ...SKINS.swatch, font: '"Coolvetica", "Instrument Sans Variable", "Segoe UI", system-ui', glass: "rgba(38,39,44,.72)", solid: "#2c2d32", edge: "inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(255,255,255,.07)", text: "#F3F3F5", muted: "rgba(243,243,245,.62)", line: "rgba(255,255,255,.09)", onText: "#16171B", ink: "#F3F3F5" }
+  const sk: Skin = { ...SKINS.swatch, font: '"Coolvetica", "Instrument Sans Variable", "Segoe UI", system-ui', glass: (globalThis as { __LIVERY_PANEL_ONLY__?: boolean }).__LIVERY_PANEL_ONLY__ ? "rgba(38,39,44,.97)" : "rgba(38,39,44,.72)", solid: "#2c2d32", edge: "inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(255,255,255,.07)", text: "#F3F3F5", muted: "rgba(243,243,245,.62)", line: "rgba(255,255,255,.09)", onText: "#16171B", ink: "#F3F3F5" }
   const left = false
   const orbLift = useRef(0)
   const [, setLift] = useState(0)
@@ -273,6 +275,7 @@ function Panel() {
     pose: (v) => genie.current?.pose(v),
     frames: () => genie.current?.lastFrames() ?? [],
     tab: (t) => setTab(t),
+    rects: () => ({ orb: orb.current?.hidden ? null : box(orb.current), panel: genie.current?.open || genie.current?.animating() ? box(wrap.current) : null }),
   }
 
   useEffect(() => {

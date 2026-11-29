@@ -113,6 +113,8 @@ function boot() {
   function apply(p: Payload) {
     payload = p
     if (!p.enabled) { teardown(); return }
+    // Livery's own corner window over an app it cannot enter (Claude): the panel alone, nothing else on the page.
+    if ((W as { __LIVERY_PANEL_ONLY__?: boolean }).__LIVERY_PANEL_ONLY__) { mountPanel(p); start(); return }
     detectHost()
     removeLegacy()
     const html = document.documentElement

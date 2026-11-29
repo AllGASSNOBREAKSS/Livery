@@ -106,6 +106,97 @@ export async function wallpaperSvg(file, { blur = 0, dim = 0, opacity = 1, bg = 
   return undefined;
 }
 
+/**
+ * The sharp picture for Claude: Prism's keyframe codec (engine/ka2, MIT) codes the wallpaper as 1280 × 760 inside an
+ * SVG that Claude's backdrop accepts, and the plugin's shader decodes it on the GPU. Encoding takes about a minute,
+ * so it runs once per wallpaper in the background at low priority and is cached in %APPDATA%\Livery\claude-pics.
+ */
+const PIC_KEEP = 24;
+let picJob = null; // { id, promise }
+let picWanted = null; // { file, dataDir, res, log, done } (only the newest request waits)
+
+const picId = (file) => {
+  const st = fs.statSync(file);
+  return crypto.createHash('sha1').update(`${file}|${st.size}|${st.mtimeMs}|ka2-1`).digest('hex').slice(0, 16);
+};
+
+/** The coded picture when it is ready; otherwise starts it (newest wins) and calls done() when it lands. */
+export function pictureKey(file, { dataDir, res, log, done }) {
+  if (!file || !fs.existsSync(file)) return undefined;
+  const id = picId(file);
+  const out = path.join(dataDir, 'claude-pics', `${id}.svg`);
+  if (fs.existsSync(out)) {
+    try { fs.utimesSync(out, new Date(), new Date()); } catch { /* keep */ }
+    return fs.readFileSync(out, 'utf8');
+  }
+  picWanted = { file, id, out, dataDir, res, log, done };
+  if (!picJob) void nextPicture();
+  return undefined;
+}
+
+async function nextPicture() {
+  const w = picWanted;
+  picWanted = null;
+  if (!w) return;
+  picJob = w;
+  try {
+    await encodePicture(w);
+    w.done?.();
+  } catch (e) {
+    w.log?.warn?.(`claude picture: ${String(e?.message || e).slice(0, 200)}`);
+  } finally {
+    picJob = null;
+    if (picWanted) void nextPicture();
+  }
+}
+
+async function encodePicture({ file, out, dataDir, res, log }) {
+  const ff = findFfmpegPath();
+  const enc = path.join(res, 'ka2', 'ka2-enc.mjs');
+  if (!ff || !fs.existsSync(enc)) throw new Error('encoder or ffmpeg missing');
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'livery-pic-'));
+  const started = Date.now();
+  try {
+    const ref = path.join(work, 'ref.rgb');
+    // Prism's keyframe: cropped to the window's 800:475 shape, 1920 × 1140.
+    const crop = "crop='min(iw,ih*800/475)':'min(ih,iw*475/800)',scale=1920:1140:flags=lanczos";
+    const a = await run(ff, ['-v', 'error', '-y', '-i', file, '-vf', crop, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', ref], { timeout: 60000 });
+    if (!a.ok) throw new Error(`keyframe: ${a.err.slice(0, 160)}`);
+    const svg = path.join(work, 'key.svg');
+    const child = execFile(process.execPath, [enc, ref, '1920', '1140', path.join(res, 'ka2', 'still-pack.json'), svg, path.join(work, 'preview.png')], {
+      windowsHide: true, timeout: 20 * 60000, maxBuffer: 16 * 1024 * 1024, cwd: work,
+      env: { ...process.env, CAP: '255', QTAB: path.join(res, 'ka2', 'q20-14.json') },
+    });
+    // Background work: the encoder never competes with the apps the person is using.
+    try { os.setPriority(child.pid, os.constants.priority.PRIORITY_LOW); } catch { /* best effort */ }
+    const text = await new Promise((resolve, reject) => {
+      let s = '';
+      child.stdout?.on('data', (d) => { s += d; });
+      child.stderr?.on('data', (d) => { s += d; });
+      child.on('error', reject);
+      child.on('close', (code) => (code === 0 ? resolve(s) : reject(new Error(`encoder exit ${code}: ${s.trim().split('\n').slice(-2).join(' ')}`))));
+    });
+    const m = /decode mismatches (\d+), PSNR ([\d.]+) dB/.exec(text);
+    if (!m || +m[1] !== 0 || !fs.existsSync(svg)) throw new Error('the coded picture did not decode exactly');
+    const body = fs.readFileSync(svg, 'utf8');
+    if (body.length > 131072) throw new Error(`coded picture too large (${body.length})`);
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(`${out}.tmp`, body);
+    fs.renameSync(`${out}.tmp`, out);
+    prunePictures(path.dirname(out));
+    log?.info?.(`claude picture ready in ${Math.round((Date.now() - started) / 1000)} s (${m[2]} dB)`);
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+}
+
+function prunePictures(dir) {
+  try {
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.svg')).map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t);
+    for (const { f } of files.slice(PIC_KEEP)) fs.rmSync(path.join(dir, f), { force: true });
+  } catch { /* best effort */ }
+}
+
 /** Writes the look file only when its content changed (the plugin polls its mtime). */
 export function writeClaudeLook(dataDir, look) {
   const file = path.join(dataDir, 'claude-look.json');

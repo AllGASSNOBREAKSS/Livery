@@ -77,3 +77,4 @@ if (!fs.existsSync(artDir) || fs.readdirSync(artDir).filter((n) => n.endsWith('.
 
 // Livery's Claude Code plugin (Claude Desktop's official theme route), installed by the engine on first run.
 fs.cpSync(path.join(root, 'claude-plugin'), path.join(out, 'claude-plugin'), { recursive: true });
+fs.cpSync(path.join(root, 'engine', 'ka2'), path.join(out, 'ka2'), { recursive: true });

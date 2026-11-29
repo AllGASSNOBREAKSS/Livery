@@ -138,3 +138,19 @@ npm run release:local
 - Plugin state atoms must be declared in `claude-plugin/types/index.d.ts` (`interface PluginState`). That file may export only types.
 - Verified live: pressing Aurora Borealis in Claude switched Livery's config and repainted Claude. Blur and dim round-trip through Livery's config.
 - Claude chat tab: no supported hook. `$.theme.set` is per Claude Code session ("the session's theme"), and the chat tab has none. Desktop's "extensions" are MCP desktop extensions, and page extensions need the blocked dev slot.
+
+## v2.4.7 — 2026-11-29: real corner panel over Claude, sharp wallpaper in Claude Code
+
+- The strip above the prompt and `/livery` are gone. **Corner panel:** `app/src-tauri/src/overlay.rs` creates a transparent "claude-panel" window (`ui/overlay.html` + `ui/src/overlay.ts`).
+  - **Ownership and position:** the window is owned by Claude's main window (`Chrome_WidgetWin_1` from `...\claude.exe`, never the CLI) through `GWLP_HWNDPARENT`. It stays on Claude's DWM frame bottom-right, re-checked every 33 ms while Claude or the panel is in front.
+  - **Clicks:** they pass through to Claude except over the orb and the open panel. The page reports `{visible, open, orb, panel}` through `overlay_hit`.
+  - **Gotcha:** `set_ignore_cursor_events` makes the window layered, and Windows draws a layered window only after `SetLayeredWindowAttributes(255, LWA_ALPHA)`. Without that call the panel is invisible.
+  - **Runtime:** `overlay_ready` evaluates `engine/runtime/livery-runtime.js` into the page, because CSP allows only bundled scripts. The runtime runs with `__LIVERY_PANEL_ONLY__`, which mounts only the panel, and the glass is .97 opaque because backdrop blur can't reach another window.
+  - **Engine link:** the page uses the extension API (`/api/ext/*`, key from `/api/extension/key` with the bearer token). CSP font-src now includes blob:, and capability `panel.json` covers the window. Page errors go to shell.log as "claude panel: …".
+- **Sharp wallpaper in Claude Code:** Prism's KA2 keyframe codec (`engine/ka2`, MIT, copied unchanged) codes the wallpaper at 1280×760 inside an SVG under 131,072 characters. The plugin draws it with `<Shader module="./live-key.ts">`, Prism's decoder plus a `dim` value; fps must be 30 or 60.
+  - **Encoding:** `claude.mjs pictureKey` encodes once per wallpaper at low priority in 45–65 s, caches it in `%APPDATA%\Livery\claude-pics` (24 kept), then resyncs. The colour grid shows until the picture is ready, and also when blur ≥ 6 px or Claude offers no shader.
+  - **Redraw:** the plugin draws again 4 s after a new picture, because Desktop's first draw can come before its shader.
+- **Known limits:**
+  - The picture is still.
+  - After an unclean Claude quit, Desktop may refuse shaders for up to 5 minutes, and then shows the coded SVG's flat colour (Prism KNOWN-ISSUES).
+  - A shader wallpaper keeps some GPU busy while the Code tab is visible.
