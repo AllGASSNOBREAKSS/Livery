@@ -1,5 +1,5 @@
 import { send } from "./bridge"
-import { blurCount } from "./smart"
+import { blurCount } from "./takeover"
 
 /**
  * Frame-time guard without an idle cost. Nothing runs while the user isn't doing anything: a short

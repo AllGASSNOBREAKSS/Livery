@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { Component, Fragment, type ReactNode } from "react"
 import VerticalCutReveal from "@/components/fancy/text/vertical-cut-reveal"
 import { cn } from "@/lib/utils"
 
@@ -50,4 +50,28 @@ export function AppGlyph({ name, dim }: { name: string; dim?: boolean }) {
       {name[0]}
     </span>
   )
+}
+
+/** Keeps a broken page from blanking the window: shows a card with a Reload button instead. */
+export class PageBoundary extends Component<{ children: ReactNode }, { failed: boolean; attempt: number }> {
+  state = { failed: false, attempt: 0 }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(error: unknown) { console.error("Studio page crashed", error) }
+  reload = () => {
+    // Second failure in a row: reload the whole window.
+    if (this.state.attempt >= 1) { window.location.reload(); return }
+    this.setState((s) => ({ failed: false, attempt: s.attempt + 1 }))
+  }
+  render() {
+    if (!this.state.failed) return <Fragment key={this.state.attempt}>{this.props.children}</Fragment>
+    return (
+      <div className="p-8">
+        <section role="alert" className="glass-flat flex max-w-[460px] flex-col items-start gap-3 rounded-2xl p-6">
+          <h2 className="text-[17px] font-semibold">Something went wrong</h2>
+          <p className="text-[13px] text-white/60">This page hit a problem. Your settings are safe.</p>
+          <button onClick={this.reload} className="h-10 rounded-xl bg-white px-5 text-[13px] font-medium text-black hover:bg-white/90">Reload</button>
+        </section>
+      </div>
+    )
+  }
 }

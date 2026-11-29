@@ -3,80 +3,86 @@ import { toast } from "sonner"
 import { api, discover, mediaUrl, subscribe } from "@/lib/engine"
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import type { LogoId, NameId } from "@/brand"
-import type { DitherPattern } from "@/components/ui/dither"
-import { themeById, type FontId, type Theme } from "@/themes"
+import { themeById, type Theme } from "@/themes"
 
-export type View = "studio" | "themes" | "tweaks" | "wallpapers" | "apps" | "panel" | "settings" | "lab"
+export type View = "home" | "themes" | "wallpapers" | "apps" | "settings"
+
+/** Apps Livery supports. Anything else the engine reports is ignored. */
+export const SUPPORTED_APPS = ["antigravity", "claude", "chatgpt", "codex", "opencode", "deepseek", "cursor", "grok"] as const
 
 export type AppId = string
-export type AppState = { id: AppId; name: string; status: "styled" | "scanning" | "not-running" | "paused" | "native-only" | "needs-relaunch" | "installed" | "not-installed" | "running"; surfaces: number; via: string; theme: string; enabled?: boolean; roles?: Record<string, number>; installed?: boolean; running?: boolean }
-
-export type Tweaks = {
-  sidebar: "show" | "auto" | "hidden"
-  chatWidth: "narrow" | "normal" | "wide" | "full"
-  density: "comfortable" | "compact"
-  composer: "docked" | "floating"
-  taskPanel: boolean
-  font: "theme" | FontId
-  fontSize: number
-  lineHeight: number
-  accent: "theme" | string
-  bubble: "accent" | "glass" | "outline" | "none"
-  radius: "theme" | number
-  grain: boolean
-  scanlines: boolean
-  vignette: boolean
-  glow: boolean
-  hideUpgrade: boolean
-  hideDisclaimer: boolean
-  hideModelPicker: boolean
-  zen: boolean
-  autoDayNight: boolean
-  cursorTrail: boolean
-}
-
-export const DEFAULT_TWEAKS: Tweaks = {
-  sidebar: "show", chatWidth: "normal", density: "comfortable", composer: "docked", taskPanel: true,
-  font: "theme", fontSize: 14, lineHeight: 1.55, accent: "theme", bubble: "glass", radius: "theme",
-  grain: false, scanlines: false, vignette: true, glow: false,
-  hideUpgrade: true, hideDisclaimer: false, hideModelPicker: false, zen: false, autoDayNight: false, cursorTrail: false,
-}
+export type AppStatus = "styled" | "scanning" | "not-running" | "paused" | "native-only" | "needs-relaunch" | "installed" | "not-installed" | "running"
+export type AppState = { id: AppId; name: string; status: AppStatus; theme: string; enabled?: boolean; installed?: boolean; running?: boolean }
 
 export type Upload = { id: string; name: string; url: string; w: number; h: number; video?: boolean }
 
+/** One pickable background. `id` is the config `wallpaper` value. */
+export type Background = { id: string; label: string; thumb?: string; badge?: string; group: "we" | "upload" | "builtin"; still?: boolean }
+
+export type Settings = {
+  startWithWindows?: boolean; keepRunning?: boolean; autoUpdate?: boolean; pauseHidden?: boolean; batterySaver?: boolean
+  watchWorkshop?: boolean; weAutoDiscover?: boolean; weCustomPaths?: string[]; firstRunDone?: boolean
+}
+
+/** Engine config, version 4. */
+export type Config = {
+  version?: number; enabled: boolean; themeId: string; backdrop: boolean; wallpaper: string
+  opacity: number; blur: number; dim: number
+  perApp: Record<string, { enabled?: boolean; themeId?: string | null }>
+  motion: boolean; orb: boolean; settings: Settings
+}
+
+const DEFAULT_CONFIG: Config = {
+  version: 4, enabled: true, themeId: "smoke", backdrop: true, wallpaper: "theme", opacity: 100, blur: 0, dim: 18,
+  perApp: {}, motion: true, orb: true, settings: {},
+}
+
+/** Same rule the engine uses, for state snapshots that do not carry a ready-made list. */
+export function badgeFor(w: number, h: number, kind?: string) {
+  if (kind === "still") return "still image"
+  if (w && (w < 1920 || h < 1080)) return "small"
+  if (w >= 7680) return "8K"
+  if (w >= 3840) return "4K"
+  if (kind === "scene") return "scene"
+  if (kind === "video") return "video"
+  return w >= 2560 ? "QHD" : w ? `${h}p` : ""
+}
+
+function backgroundsFrom(state: any): Background[] {
+  if (Array.isArray(state.backgrounds)) return state.backgrounds
+  const out: Background[] = []
+  for (const w of state.we?.items || []) {
+    if (w.ok === false) continue
+    out.push({ id: `we:${w.id}`, label: w.title, thumb: w.hasThumb === false ? undefined : `thumb:we:${w.id}`, badge: badgeFor(w.width || 0, w.height || 0, w.kind), group: "we", still: w.kind === "still" })
+  }
+  for (const u of state.uploads || []) out.push({ id: `vault:${u.id}`, label: u.name || u.id, thumb: `thumb:vault:${u.id}`, badge: badgeFor(u.width || 0, u.height || 0, u.kind), group: "upload" })
+  for (const b of state.builtin || []) out.push({ id: `builtin:${b.id}`, label: b.name, thumb: `thumb:builtin:${b.id}`, group: "builtin" })
+  return out
+}
+
 type Store = {
   online: boolean; error: string; retry: () => void; refresh: () => Promise<void>
-  we: any; perf: any; settings: Record<string, any>; orb: boolean; patch: (p: Record<string, any>) => void
+  config: Config; patch: (p: Record<string, any>) => void
+  we: any; perf: any; settings: Settings
   view: View; setView: (v: View) => void
-  nameId: NameId; setNameId: (n: NameId) => void
-  logoId: LogoId; setLogoId: (l: LogoId) => void
+  nameId: NameId; logoId: LogoId
   themeId: string; theme: Theme; setTheme: (id: string) => void
-  glass: number; setGlass: (n: number) => void
-  blur: number; setBlur: (n: number) => void
-  dim: number; setDim: (n: number) => void
-  edge: "specular" | "hairline" | "glow" | "none"; setEdge: (e: Store["edge"]) => void
-  smart: boolean; setSmart: (b: boolean) => void
-  backdrop: DitherPattern; setBackdrop: (p: DitherPattern) => void
-  motion: boolean; setMotion: (b: boolean) => void
-  apps: AppState[]; setApps: (a: AppState[]) => void
-  /** "theme" | "dither:<pattern>" | "img:<url>" */
-  wallpaper: string; setWallpaper: (w: string) => void
-  uploads: Upload[]; addUpload: (u: Upload) => void
-  weImported: boolean; setWeImported: (b: boolean) => void
-  tweaks: Tweaks; setTweak: <K extends keyof Tweaks>(k: K, v: Tweaks[K]) => void; resetTweaks: () => void
+  motion: boolean
+  apps: AppState[]; setAppTheme: (id: string, themeId: string) => void; setAppEnabled: (id: string, on: boolean) => void
+  backgrounds: Background[]; uploads: Upload[]
+  /** Picks a background and turns the wallpaper backdrop on. */
+  pickBackground: (id: string) => void
 }
 
 const Ctx = createContext<Store | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [view, setView] = useState<View>("studio")
-  const [nameId, setNameId] = useState<NameId>("livery")
-  const [logoId, setLogoId] = useState<LogoId>("grain")
-  const [cfg, setCfg] = useState<any>({themeId:"clear", glass:6, blur:14, dim:18, edge:"specular", smart:true, motion:true, orb:true, wallpaper:"theme", tweaks:DEFAULT_TWEAKS, settings:{}})
-  const [backdrop, setBackdrop] = useState<DitherPattern>("veil")
+  const [view, setView] = useState<View>("home")
+  const [cfg, setCfg] = useState<Config>(DEFAULT_CONFIG)
   const [apps, updateApps] = useState<AppState[]>([])
+  const [backgrounds, setBackgrounds] = useState<Background[]>([])
   const [uploads, updateUploads] = useState<Upload[]>([])
-  const [we, setWe] = useState<any>({items:[], stats:{}, scanning:true})
+  const [we, setWe] = useState<any>({ items: [], stats: {}, scanning: true })
   const [perf, setPerf] = useState<any>(null)
   const [online, setOnline] = useState(false)
   const [error, setError] = useState("")
@@ -90,57 +96,65 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     refreshing.current = true
     const requestedRevision = revision.current
     try {
-      const state = await api('/api/state')
+      const state = await api("/api/state")
       setOnline(true); setError("")
-      if (requestedRevision === revision.current && !saving.current && !Object.keys(pending.current).length) setCfg(state.config)
-      updateApps(state.apps)
-      setWe(state.we)
-      updateUploads(state.uploads.map((u: any) => ({id:u.id, name:u.name, url:mediaUrl(`thumb:vault:${u.id}`), w:u.width, h:u.height, video:u.kind==='video'})))
+      if (requestedRevision === revision.current && !saving.current && !Object.keys(pending.current).length) setCfg({ ...DEFAULT_CONFIG, ...state.config, settings: { ...state.config?.settings } })
+      updateApps((state.apps || []).filter((a: AppState) => (SUPPORTED_APPS as readonly string[]).includes(a.id)))
+      setWe(state.we || { items: [], stats: {} })
+      setBackgrounds(backgroundsFrom(state))
+      updateUploads((state.uploads || []).map((u: any) => ({ id: u.id, name: u.name, url: mediaUrl(`thumb:vault:${u.id}`), w: u.width, h: u.height, video: u.kind === "video" })))
       let shell = null
-      if (isTauri()) shell = await invoke('perf_snapshot').catch(() => null)
-      setPerf({...state.perf, shell})
+      if (isTauri()) shell = await invoke("perf_snapshot").catch(() => null)
+      setPerf({ ...state.perf, shell })
     } catch (e) { setOnline(false); setError(String((e as Error).message)) }
     finally { refreshing.current = false }
   }, [])
+  const flushRef = useRef<() => Promise<void>>(async () => {})
   const flush = useCallback(async () => {
     if (saving.current || !Object.keys(pending.current).length) return
     const body = pending.current; pending.current = {}; saving.current = true
-    try { await api('/api/config', 'PATCH', body) }
+    try { await api("/api/config", "PATCH", body) }
     catch (e) { toast.error(`Could not save: ${(e as Error).message}`) }
-    finally { saving.current = false; if (Object.keys(pending.current).length) timer.current = setTimeout(flush, 150); else void refresh() }
+    finally { saving.current = false; if (Object.keys(pending.current).length) timer.current = setTimeout(() => void flushRef.current(), 150); else void refresh() }
   }, [refresh])
+  useEffect(() => { flushRef.current = flush }, [flush])
   const patch = useCallback((p: Record<string, any>) => {
     revision.current++
-    const merge = (a: any, b: any) => ({...a,...b,...(b.tweaks ? {tweaks:{...a.tweaks,...b.tweaks}} : {}),...(b.settings ? {settings:{...a.settings,...b.settings}} : {}),...(b.perApp ? {perApp:Object.fromEntries([...new Set([...Object.keys(a.perApp || {}),...Object.keys(b.perApp)])].map(id=>[id,{...a.perApp?.[id],...b.perApp[id]}]))} : {})})
-    setCfg((c: any) => merge(c,p)); pending.current = merge(pending.current,p)
-    clearTimeout(timer.current); timer.current = setTimeout(flush,150)
+    const merge = (a: any, b: any) => ({
+      ...a, ...b,
+      ...(b.settings ? { settings: { ...a.settings, ...b.settings } } : {}),
+      ...(b.perApp ? { perApp: Object.fromEntries([...new Set([...Object.keys(a.perApp || {}), ...Object.keys(b.perApp)])].map((id) => [id, { ...a.perApp?.[id], ...b.perApp[id] }])) } : {}),
+    })
+    setCfg((c) => merge(c, p)); pending.current = merge(pending.current, p)
+    clearTimeout(timer.current); timer.current = setTimeout(flush, 150)
   }, [flush])
   useEffect(() => {
     let disposed = false, off: (() => void) | undefined, tick: ReturnType<typeof setTimeout>
-    void subscribe(() => void refresh(), (m) => toast(m)).then((fn) => { if(disposed) fn(); else off=fn }).catch((e)=>setError(e.message))
-    const poll = async () => { if (!document.hidden) await refresh(); if(!disposed) tick=setTimeout(poll,5000) }
-    tick=setTimeout(poll,5000)
-    return () => { disposed=true; off?.(); clearTimeout(tick); clearTimeout(timer.current) }
+    void subscribe(() => void refresh(), (m) => toast(m)).then((fn) => { if (disposed) fn(); else off = fn }).catch((e) => setError(e.message))
+    const poll = async () => { if (!document.hidden) await refresh(); if (!disposed) tick = setTimeout(poll, 5000) }
+    tick = setTimeout(poll, 5000)
+    return () => { disposed = true; off?.(); clearTimeout(tick); clearTimeout(timer.current) }
   }, [refresh])
   const theme = useMemo(() => themeById(cfg.themeId), [cfg.themeId])
   const setTheme = (id: string) => {
-    const t=themeById(id)
-    patch({themeId:id, glass:Math.round(t.alpha*100), blur:t.blur, tweaks:{scanlines:!!t.effects?.includes('scanlines'), grain:!!t.effects?.includes('grain'), glow:!!t.effects?.includes('glow')}})
+    const t = themeById(id)
+    // The engine resets opacity/blur/dim to the theme's defaults; mirror that locally so the sliders do not jump.
+    revision.current++
+    setCfg((c) => ({ ...c, themeId: id, opacity: t.opacity, blur: t.blur, dim: t.dim }))
+    const { opacity: _o, blur: _b, dim: _d, ...rest } = pending.current
+    pending.current = { ...rest, themeId: id }
+    clearTimeout(timer.current); timer.current = setTimeout(flush, 150)
   }
   const value: Store = {
-    online, error, retry: () => { void discover().then(refresh) }, refresh, we, perf, settings:cfg.settings, orb:cfg.orb, patch,
-    view, setView, nameId, setNameId, logoId, setLogoId, themeId:cfg.themeId, theme, setTheme,
-    glass:cfg.glass, setGlass:(glass)=>patch({glass}), blur:cfg.blur, setBlur:(blur)=>patch({blur}), dim:cfg.dim, setDim:(dim)=>patch({dim}), edge:cfg.edge, setEdge:(edge)=>patch({edge}),
-    smart:cfg.smart, setSmart:(smart)=>patch({smart}), backdrop, setBackdrop, motion:cfg.motion, setMotion:(motion)=>patch({motion}),
-    apps, setApps: (next) => {
-      for (const a of next) { const old=apps.find(x=>x.id===a.id); if (!old) continue
-        if (a.theme!==old.theme) patch({perApp:{[a.id]:{themeId:a.theme==='global'?null:a.theme}}})
-        else if(a.status!==old.status) patch({perApp:{[a.id]:{enabled:a.status!=='paused'}}})
-      }
-    },
-    wallpaper:cfg.wallpaper, setWallpaper:(wallpaper)=>patch({wallpaper}),
-    uploads, addUpload:()=>void refresh(), weImported:!!we.scannedAtMs, setWeImported:()=>{},
-    tweaks:cfg.tweaks, setTweak:(k,v)=>patch({tweaks:{[k]:v}}), resetTweaks:()=>patch({tweaks:DEFAULT_TWEAKS}),
+    online, error, retry: () => { void discover().then(refresh) }, refresh,
+    config: cfg, patch, we, perf, settings: cfg.settings || {},
+    view, setView, nameId: "livery", logoId: "grain",
+    themeId: cfg.themeId, theme, setTheme, motion: cfg.motion,
+    apps,
+    setAppTheme: (id, themeId) => patch({ perApp: { [id]: { themeId: themeId === "global" ? null : themeId } } }),
+    setAppEnabled: (id, on) => patch({ perApp: { [id]: { enabled: on } } }),
+    backgrounds, uploads,
+    pickBackground: (id) => patch({ wallpaper: id, backdrop: true }),
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

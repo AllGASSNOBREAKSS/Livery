@@ -21,30 +21,6 @@ execFileSync(process.execPath, [path.join(root, 'runtime', 'build.mjs')], { stdi
 fs.mkdirSync(path.join(out, 'runtime'), { recursive: true });
 fs.copyFileSync(path.join(root, 'runtime', 'dist', 'livery-runtime.js'), path.join(out, 'runtime', 'livery-runtime.js'));
 
-// 2. fonts
-const FONT_FILES = {
-  geist: '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2',
-  space: '@fontsource/space-grotesk/files/space-grotesk-latin-500-normal.woff2',
-  outfit: '@fontsource/outfit/files/outfit-latin-400-normal.woff2',
-  syne: '@fontsource/syne/files/syne-latin-600-normal.woff2',
-  instrument: '@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2',
-  playfair: '@fontsource/playfair-display/files/playfair-display-latin-600-normal.woff2',
-  fraunces: '@fontsource/fraunces/files/fraunces-latin-500-normal.woff2',
-  jetbrains: '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2',
-  plex: '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2',
-  vt323: '@fontsource/vt323/files/vt323-latin-400-normal.woff2',
-  press: '@fontsource/press-start-2p/files/press-start-2p-latin-400-normal.woff2',
-  orbitron: '@fontsource/orbitron/files/orbitron-latin-600-normal.woff2',
-  caveat: '@fontsource/caveat/files/caveat-latin-500-normal.woff2',
-};
-fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
-for (const [id, rel] of Object.entries(FONT_FILES)) {
-  const src = path.join(nm, rel);
-  if (!fs.existsSync(src)) throw new Error(`Missing font ${src} (run npm ci in ui/)`);
-  fs.copyFileSync(src, path.join(out, 'fonts', `${id}.woff2`));
-}
-console.log(`fonts: ${Object.keys(FONT_FILES).length}`);
-
 // 3. built-in art
 if (!process.argv.includes('--skip-builtin')) {
   const dir = path.join(out, 'builtin');
@@ -75,7 +51,7 @@ if (!process.argv.includes('--skip-builtin')) {
 console.log(`resources ready in ${path.relative(root, out)}`);
 
 // Official app logos are handed to hosts as blobs, without remote requests or innerHTML.
-const logos = {claude:'claude-color',chatgpt:'openai',codex:'codex-color',kimi:'kimi-color',deepseek:'deepseek-color',ollama:'ollama',antigravity:'antigravity-color','antigravity-ide':'antigravity-color',opencode:'opencode',gemini:'gemini-color',grok:'grok',cursor:'cursor',hermes:'hermesagent'};
+const logos = {claude:'claude-color',chatgpt:'openai',codex:'codex-color',deepseek:'deepseek-color',antigravity:'antigravity-color',opencode:'opencode',grok:'grok',cursor:'cursor'};
 fs.mkdirSync(path.join(out,'logos'),{recursive:true});
 for(const [id,name] of Object.entries(logos)) fs.copyFileSync(path.join(nm,'@lobehub/icons-static-svg/icons',`${name}.svg`),path.join(out,'logos',`${id}.svg`));
 

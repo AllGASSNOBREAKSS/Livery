@@ -49,19 +49,24 @@ test('API requires the bearer token, rejects foreign origins, keeps health publi
 
 test('PATCH /api/config applies theme defaults and validates', () =>
   withServer(async ({ url, auth }) => {
-    const res = await fetch(`${url}/api/config`, { method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ themeId: 'terminal', glass: 9999 }) });
+    const res = await fetch(`${url}/api/config`, { method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ themeId: 'terminal', dim: 9999 }) });
     const c = await res.json();
     assert.equal(c.themeId, 'terminal');
-    assert.equal(c.glass, 95);
-    assert.equal(c.tweaks.scanlines, true);
+    assert.equal(c.dim, 80);
+    assert.equal(c.tweaks, undefined);
   }));
 
-test('uploads under 2560×1440 are rejected with the exact message', () =>
-  withServer(async ({ url, auth }) => {
-    const res = await fetch(`${url}/api/wallpapers/upload`, { method: 'POST', headers: { ...auth, 'X-Filename': 'small.png' }, body: png(1920, 1080) });
+test('a 1280×720 upload is rejected with the exact message; 1920×1080 is accepted', () =>
+  withServer(async ({ url, auth, engine }) => {
+    const res = await fetch(`${url}/api/wallpapers/upload`, { method: 'POST', headers: { ...auth, 'X-Filename': 'small.png' }, body: png(1280, 720) });
     assert.equal(res.status, 422);
     const j = await res.json();
-    assert.equal(j.error, 'Too small: 1920×1080. Upload at least 2560×1440; 3840×2160 (4K) or 7680×4320 (8K) look best.');
+    assert.equal(j.error, 'Too small: 1280×720. Use an image at least 1920×1080.');
+    const ok = await fetch(`${url}/api/wallpapers/upload`, { method: 'POST', headers: { ...auth, 'X-Filename': 'hd.png' }, body: png(1920, 1080) });
+    assert.equal(ok.status, 201);
+    assert.ok(engine.backgroundList().some((b) => b.group === 'upload'));
+    // Uploads show up in the corner panel's dropdown.
+    assert.ok(engine.panelState('chatgpt').backgrounds.some((b) => b.group === 'upload'));
   }));
 
 test('a 4K image upload is accepted and listed for Studio and the panel', () =>
@@ -79,7 +84,11 @@ test('a theme payload is produced per app and paused apps get none', () =>
     const p = engine.payloadFor({ platformId: 'chatgpt' });
     assert.equal(p.platformId, 'chatgpt');
     assert.ok(p.css.length > 1000);
-    assert.ok(p.hints['app-bg'].length > 0);
+    assert.ok(p.adapter.regions.nav.length > 0);
+    assert.equal(p.theme.id, engine.config.themeId);
+    assert.equal(p.wall.wall.kind, 'theme');
+    assert.equal(typeof p.wall.look.dim, 'number');
+    assert.ok(p.panel.backgrounds.length >= 6);
     engine.applyPatch({ perApp: { chatgpt: { enabled: false } } });
     assert.equal(engine.payloadFor({ platformId: 'chatgpt' }), null);
   }));
@@ -91,4 +100,6 @@ test('image header sizes and shape rules', () => {
   fs.rmSync(f);
   assert.equal(checkWallpaperSize(3840, 2160).ok, true);
   assert.match(checkWallpaperSize(2560, 2560).message, /^Wrong shape/);
+  assert.equal(checkWallpaperSize(7680, 4320).ok, true);
+  assert.equal(checkWallpaperSize(1080, 1920).ok, false);
 });

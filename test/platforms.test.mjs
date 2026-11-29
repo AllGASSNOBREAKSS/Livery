@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isEligibleSwarmTarget, isEligibleTarget } from '../engine/cdp/transport.mjs';
+import { ADAPTERS, adapterFor } from '../engine/platforms/adapters/index.mjs';
 import { PLATFORM_DEFINITIONS, PLATFORM_IDS, identifyPlatformForTarget } from '../engine/platforms/registry.mjs';
 
-test('platform registry covers all requested AI platforms', () => {
-  for (const id of ['antigravity', 'claude', 'codex', 'chatgpt', 'kimi', 'ollama', 'opencode', 'deepseek']) {
-    assert.ok(PLATFORM_IDS.includes(id), `Missing platform ${id}`);
+test('the registry holds exactly the supported apps', () => {
+  assert.deepEqual([...PLATFORM_IDS].sort(), ['antigravity', 'chatgpt', 'claude', 'codex', 'cursor', 'deepseek', 'grok', 'opencode']);
+  for (const gone of ['antigravity-ide', 'kimi', 'ollama', 'hermes', 'gemini']) assert.ok(!PLATFORM_IDS.includes(gone), `${gone} should be removed`);
+});
+
+test('every supported app has an adapter with region selectors', () => {
+  for (const id of PLATFORM_IDS) {
+    const a = ADAPTERS[id];
+    assert.ok(a, `adapter for ${id}`);
+    assert.ok(a.regions.nav.length && a.regions.composer.length, `regions for ${id}`);
+    assert.deepEqual(Object.keys(adapterFor(id)).sort(), ['preserve', 'regions']);
   }
-  assert.ok(PLATFORM_DEFINITIONS.length >= 13);
 });
 
 test('isEligibleTarget accepts desktop & web AI windows and rejects Studio and DevTools', () => {
@@ -38,27 +46,26 @@ test('isEligibleTarget accepts desktop & web AI windows and rejects Studio and D
   assert.equal(
     isEligibleTarget(
       { type: 'page', url: 'custom://main/view', title: 'Workspace', webSocketDebuggerUrl: 'ws://127.0.0.1:9000/7' },
-      { platformHint: 'hermes' }
+      { platformHint: 'opencode' }
     ),
     true
   );
 });
 
 test('identifyPlatformForTarget resolves platform accurately by URL, title, or portFile', () => {
-  assert.equal(identifyPlatformForTarget({ url: 'https://kimi.com/chat', title: 'Kimi' }), 'kimi');
   assert.equal(identifyPlatformForTarget({ url: 'https://claude.ai/new', title: 'Claude' }), 'claude');
   assert.equal(identifyPlatformForTarget({ url: 'app://./index.html', title: 'Codex' }), 'codex');
   assert.equal(identifyPlatformForTarget({ url: 'app://-/index.html', title: 'ChatGPT' }), 'chatgpt');
   assert.equal(identifyPlatformForTarget({ url: 'dsh-app://app/', title: 'DeepSeek Harness' }), 'deepseek');
-  assert.equal(identifyPlatformForTarget({ url: 'http://localhost:3000/', title: 'Open WebUI' }), 'ollama');
+  assert.equal(identifyPlatformForTarget({ url: 'https://grok.com/', title: 'Grok' }), 'grok');
+  assert.equal(identifyPlatformForTarget({ url: 'vscode-file://vscode-app/workbench.html', title: 'Antigravity IDE' }), null);
   assert.equal(identifyPlatformForTarget({ url: 'app://./index.html', title: 'App', portFile: 'C:\\Users\\x\\AppData\\Roaming\\ai.opencode.desktop\\DevToolsActivePort' }), 'opencode');
 });
 
-test('platform registry configures fixed CDP port for ChatGPT/Codex and Glass web fallback for Claude/Kimi', () => {
+test('platform registry configures fixed CDP port for ChatGPT/Codex and Glass web fallback for Claude', () => {
   const byId = Object.fromEntries(PLATFORM_DEFINITIONS.map((p) => [p.id, p]));
   assert.equal(byId.claude.blocksRemoteDebugFlag, true);
   assert.equal(byId.claude.webAppUrl, 'https://claude.ai');
-  assert.equal(byId.kimi.webAppUrl, 'https://kimi.com');
   assert.equal(byId.chatgpt.defaultDebugPort, 9333);
   assert.equal(byId.codex.defaultDebugPort, 9333);
 });

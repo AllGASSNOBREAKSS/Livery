@@ -14,7 +14,7 @@ try {
   while((Get-Date) -lt $until) {
    $perf=Request '/api/perf'
    try { $counters=(Get-Counter '\Process(*)\% Processor Time','\Process(*)\Working Set - Private','\Process(*)\ID Process' -ErrorAction Stop).CounterSamples;$source='Get-Counter' } catch { $counters=@();$source='CIM fallback' }
-   $processes=Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object {$_.Name -match '^(livery|livery-engine|ChatGPT|Antigravity|DeepSeek Harness|ollama app|OpenCode|Hermes|Cursor|msedgewebview2|msedge)(#\d+)?$' -or $_.IDProcess -eq $perf.engine.pid}
+   $processes=Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object {$_.Name -match '^(livery|livery-engine|ChatGPT|Antigravity|DeepSeek Harness|OpenCode|Cursor|Grok Bot|msedgewebview2|msedge)(#\d+)?$' -or $_.IDProcess -eq $perf.engine.pid}
    foreach($p in $processes) {
     $cpu=[double]$p.PercentProcessorTime/$logical
     $private=[double]$p.WorkingSetPrivate/1MB

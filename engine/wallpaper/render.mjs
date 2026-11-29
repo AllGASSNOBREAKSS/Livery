@@ -124,18 +124,21 @@ export async function renderThumb(src, outDir, width = 480) {
   });
 }
 
-/** H.264, screen height, ≤30 fps, no audio, faststart. */
+/** H.264, window height, 30 fps, no audio, faststart, ≤2 min, capped bitrate. */
 export async function renderVideo(src, outDir, { height = 1440 } = {}) {
   const ff = findFfmpegPath();
   if (!ff || !fs.existsSync(src)) return null;
-  const key = keyFor(src, { height, v: 2 });
+  const key = keyFor(src, { height, v: 3 });
   const out = path.join(outDir, `${key}.mp4`);
   if (fs.existsSync(out)) return out;
   return once(key, async () => {
     fs.mkdirSync(outDir, { recursive: true });
     const tmp = `${out}.part.mp4`;
     try {
-      await run(ff, ['-y', '-v', 'error', '-i', src, '-an', '-vf', `scale=-2:'min(${height},ih)':flags=bicubic,fps=30`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmp], { timeoutMs: 15 * 60000 });
+      // Any source size works: the copy is capped at 2 minutes and a bitrate that suits the window
+      // height, so the blob handed to the app stays small (≈45 MB at 1080p) and decoding stays light.
+      const kbps = height >= 2000 ? 8000 : height >= 1400 ? 5000 : 3000;
+      await run(ff, ['-y', '-v', 'error', '-i', src, '-t', '120', '-an', '-vf', `scale=-2:'min(${height},ih)':flags=bicubic,fps=30`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-maxrate', `${kbps}k`, '-bufsize', `${kbps * 2}k`, '-g', '60', '-threads', '2', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', tmp], { timeoutMs: 30 * 60000 });
       fs.renameSync(tmp, out);
       return out;
     } catch {
@@ -209,21 +212,47 @@ export function readImageSize(filePath) {
   }
 }
 
-export const MIN_W = 2560;
-export const MIN_H = 1440;
+export const MIN_W = 1920;
+export const MIN_H = 1080;
 
 /**
- * Upload rules (PRD §8.3): ≥2560×1440, aspect 1.5–3.6, ≤512 MB.
+ * Upload rules (v2.1): at least 1920×1080, any larger size, landscape only. No file-size limit.
  * Returns { ok, message, width, height }.
  */
 export function checkWallpaperSize(width, height) {
   if (!width || !height) return { ok: false, message: 'Could not read the image size. Use PNG, JPG, WebP, AVIF, GIF, MP4, WebM, MOV or MKV.' };
   if (width < MIN_W || height < MIN_H) {
-    return { ok: false, width, height, message: `Too small: ${width}×${height}. Upload at least ${MIN_W}×${MIN_H}; 3840×2160 (4K) or 7680×4320 (8K) look best.` };
+    return { ok: false, width, height, message: `Too small: ${width}×${height}. Use an image at least ${MIN_W}×${MIN_H}.` };
   }
-  const ratio = width / height;
-  if (ratio < 1.5 || ratio > 3.6) {
-    return { ok: false, width, height, message: `Wrong shape: ${width}×${height} is ${ratio.toFixed(2)}:1. Use a landscape image between 16:10 and 32:9, for example 3840×2160.` };
+  if (width <= height) {
+    return { ok: false, width, height, message: `Wrong shape: ${width}×${height} is not landscape. Use a landscape image, for example 1920×1080 or larger.` };
   }
   return { ok: true, width, height, message: '' };
+}
+
+const gridCache = new Map();
+
+/**
+ * 32×18 sRGB luma grid of an image or a video's first frame, as base64 (576 bytes).
+ * The runtime uses it to pick readable text per region.
+ */
+export async function lumaGrid(src) {
+  const ff = findFfmpegPath();
+  if (!ff || !src || !fs.existsSync(src)) return null;
+  let key;
+  try {
+    key = keyFor(src, { grid: 1 });
+  } catch {
+    return null;
+  }
+  if (gridCache.has(key)) return gridCache.get(key);
+  try {
+    const buf = await run(ff, ['-v', 'error', '-i', src, '-frames:v', '1', '-vf', 'scale=32:18:flags=area,format=gray', '-f', 'rawvideo', '-'], { timeoutMs: 30000, encoding: 'buffer' });
+    const out = buf.length >= 576 ? buf.subarray(0, 576).toString('base64') : null;
+    if (gridCache.size > 300) gridCache.clear();
+    gridCache.set(key, out);
+    return out;
+  } catch {
+    return null;
+  }
 }

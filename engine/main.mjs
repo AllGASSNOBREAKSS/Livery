@@ -156,6 +156,10 @@ if (isEntry || isSea || process.env.LIVERY_ENGINE_MAIN === '1') {
   const log = new RollingLog(path.join(process.env.LIVERY_DATA_DIR || dataDirArg || path.join(process.env.APPDATA || '.', 'Livery'), 'logs'));
   process.on('uncaughtException', (err) => log.error('uncaughtException', err?.stack || err));
   process.on('unhandledRejection', (err) => log.error('unhandledRejection', err?.stack || err));
+  // Every exit leaves a line, and a once-a-minute heartbeat shows memory before any silent death.
+  process.on('exit', (code) => log.info(`engine exit code=${code}`));
+  process.once('SIGHUP', () => { log.warn('SIGHUP (console closed)'); process.exit(0); });
+  setInterval(() => { const m = process.memoryUsage(); log.info(`heartbeat rss=${Math.round(m.rss / 1048576)}MB heap=${Math.round(m.heapUsed / 1048576)}MB`); }, 60000).unref();
   const cleanup = process.argv.includes('--uninstall-cleanup');
   startEngine({ dataDir: dataDirArg, log })
     .then((ctx) => {

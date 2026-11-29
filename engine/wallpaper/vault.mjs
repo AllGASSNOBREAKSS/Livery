@@ -18,8 +18,8 @@ export const SCENE_EXTRACTOR_VERSION = 5;
 const MAX_SCENE_STATIC_WIDTH = 2560;
 const MAX_SCENE_STATIC_HEIGHT = 1440;
 
-export const MAX_VIDEO_BYTES = 512 * 1024 * 1024; // 512 MiB
-export const MAX_UPLOAD_BYTES = 512 * 1024 * 1024; // 512 MiB
+export const MAX_VIDEO_BYTES = Number.POSITIVE_INFINITY; // no size limit (v2.1)
+export const MAX_UPLOAD_BYTES = Number.POSITIVE_INFINITY; // no size limit (v2.1)
 const MAX_WEB_FILES = 500;
 const MAX_WEB_TOTAL_BYTES = 150 * 1024 * 1024;
 
@@ -278,7 +278,7 @@ export class WallpaperVault {
         }
         const stat = fs.statSync(weItem.filePath);
         if (stat.size > MAX_VIDEO_BYTES) {
-          throw new Error('Video exceeds 512 MiB limit');
+          throw new Error('Video is too large to import');
         }
         mediaRel = `media${ext}`;
         fs.copyFileSync(weItem.filePath, path.join(targetDir, mediaRel));

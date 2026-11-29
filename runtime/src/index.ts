@@ -1,20 +1,26 @@
 import { respond, send } from "./bridge"
-import { blobBegin, blobChunk, blobEnd, blobMissing, ensureFonts, hasBlob, onBlob, removeFonts, revokeAll } from "./blobs"
-import { applyLayers, ensureContrast, removeLayers } from "./layers"
-import { mountPanel, togglePanel, unmountPanel, panelStatus } from "./panel/mount"
+import { blobBegin, blobChunk, blobEnd, blobMissing, hasBlob, revokeAll } from "./blobs"
+import { applyWall, removeLayers, setFx, wallStatus } from "./layers"
+import { mountPanel, panelStatus, togglePanel, unmountPanel, updatePanel } from "./panel/mount"
 import { resetDegraded, startPerf, stopPerf } from "./perf"
-import { rescan, startSmart, stopSmart } from "./smart"
-import type { Payload } from "./types"
+import { rescan, startTakeover, stopTakeover, takeoverStatus, updateWall } from "./takeover"
+import type { PanelState, Payload, WallPart } from "./types"
 
 /**
  * livery-runtime: injected into every themed AI app (CDP or the Companion extension).
- * Never throws into the host page; every entry point is wrapped.
+ * Exactly one runtime and one panel per page. Never throws into the host page.
+ * The engine sends three parts, each with its own digest: the core (CSS, theme, adapter), the
+ * wallpaper part and the panel part. A wallpaper switch sends only the wallpaper part.
  */
 declare const __RUNTIME_VERSION__: string
 
+type Digests = { c: string; w: string; p: string }
+
 type Api = {
   version: string
-  applyUpdate(p: Payload, digest?: string): void
+  applyUpdate(p: Payload, d?: Digests): void
+  applyWall(w: WallPart, d?: string): void
+  applyPanel(p: PanelState | null, d?: string): void
   digest(): string | null
   destroy(): void
   hasBlob(k: string): boolean
@@ -29,52 +35,45 @@ type Api = {
 }
 
 const W = window as unknown as { __LIVERY__?: Api; [k: string]: unknown }
-let lastError = ''
+let lastError = ""
 
 const safe = <A extends unknown[], R>(fn: (...a: A) => R, fallback?: R) => (...a: A): R => {
-  try { return fn(...a) } catch (e) { lastError = e instanceof Error ? e.message : String(e); return fallback as R }
+  try { return fn(...a) } catch (e) { lastError = e instanceof Error ? `${e.message} ${e.stack?.split("\n")[1]?.trim() || ""}` : String(e); send({ type: "error", where: "runtime", message: lastError }); return fallback as R }
 }
 
+/** v1 left nodes and attributes under its old product name; a v2.0 runtime may still be loaded. */
 function removeLegacy() {
-  // Compatibility shim: v1 left nodes and attributes under its old product name.
   const old = ["prism", "deck"].join("")
-  try {
-    const g = W[`__${old.toUpperCase()}__`] as { destroy?: () => void } | undefined
-    g?.destroy?.()
-  } catch { /* ignore */ }
-  for (const n of document.querySelectorAll(`[id^="${old}-"]`)) n.remove()
-  let html = document.documentElement
+  try { (W[`__${old.toUpperCase()}__`] as { destroy?: () => void } | undefined)?.destroy?.() } catch { /* ignore */ }
+  for (const n of document.querySelectorAll(`[id^="${old}-"], [class^="${old}-"]`)) n.remove()
+  const html = document.documentElement
   for (const a of [...html.attributes]) if (a.name.startsWith(`data-${old}`) || a.name.startsWith("data-prism-")) html.removeAttribute(a.name)
+  for (const el of document.querySelectorAll("[data-livery-role], [data-livery-blur]")) { el.removeAttribute("data-livery-role"); el.removeAttribute("data-livery-blur") }
 }
 
 function boot() {
   if (W.__LIVERY__ && W.__LIVERY__.version === __RUNTIME_VERSION__) return
   try { W.__LIVERY__?.destroy() } catch { /* older runtime */ }
+  // A v2.0 panel host from an older runtime must not survive next to ours.
+  document.getElementById("livery-panel-host")?.remove()
 
-  let digest: string | null = null
+  const dg: Digests = { c: "", w: "", p: "" }
   let payload: Payload | null = null
   let sheet: CSSStyleSheet | null = null
   let styleEl: HTMLStyleElement | null = null
   let started = false
-  let hostTheme: "light" | "dark" | null = null
-  let settleTimer = 0
+  let hostDark: boolean | null = null
 
-  let html = document.documentElement
-
-  function detectHostTheme() {
-    if (hostTheme) return
-    const b = document.body
-    if (!b) return
-    const m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/.exec(getComputedStyle(b).color)
-    if (!m) return
-    const l = (0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3]) / 255
-    hostTheme = l > 0.55 ? "dark" : "light"
-    html.setAttribute("data-livery-host-theme", hostTheme)
+  /** The app's own light/dark mode, read before our CSS changes text colours. */
+  function detectHost() {
+    if (hostDark !== null || !document.body) return
+    const m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/.exec(getComputedStyle(document.body).color)
+    hostDark = m ? (0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3]) / 255 > 0.55 : true
   }
 
   function applyCss(css: string) {
     try {
-      if (!sheet) sheet = new CSSStyleSheet()
+      sheet ||= new CSSStyleSheet()
       sheet.replaceSync(css)
       if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
       return
@@ -82,7 +81,7 @@ function boot() {
     if (!styleEl?.isConnected) {
       styleEl = document.createElement("style")
       styleEl.id = "livery-theme"
-      ;(document.head || html).appendChild(styleEl)
+      ;(document.head || document.documentElement).appendChild(styleEl)
     }
     if (styleEl.textContent !== css) styleEl.textContent = css
   }
@@ -93,6 +92,7 @@ function boot() {
     sheet = null; styleEl = null
   }
 
+  const fx = () => setFx(!!payload?.theme.scanlines)
   function onFocus() { send({ type: "focus", focused: true }) }
   function onBlur() { send({ type: "focus", focused: false }) }
 
@@ -101,47 +101,44 @@ function boot() {
     started = true
     addEventListener("focus", onFocus)
     addEventListener("blur", onBlur)
+    addEventListener("livery:regions", fx)
     startPerf()
-    // Apps often mount the conversation after their initial shell. Inspect the settled layout
-    // once, instead of relying on a large subtree arriving fully sized in a mutation event.
-    settleTimer = setTimeout(rescan, 900) as unknown as number
-    send({ type: "hello", digest, url: location.href.slice(0, 200), screen: { w: screen.width, h: screen.height, dpr: devicePixelRatio || 1 }, hostTheme, focused: document.hasFocus() })
+    send({ type: "hello", digest: api.digest(), url: location.href.slice(0, 200), screen: { w: screen.width, h: screen.height, dpr: devicePixelRatio || 1 }, focused: document.hasFocus() })
   }
 
   function apply(p: Payload) {
-    html = document.documentElement
     payload = p
     if (!p.enabled) { teardown(); return }
-    detectHostTheme()
+    detectHost()
     removeLegacy()
+    const html = document.documentElement
     html.setAttribute("data-livery", "on")
     html.setAttribute("data-livery-platform", p.platformId)
     applyCss(p.css)
-    applyLayers(p)
-    void ensureFonts(p.fonts)
-    startSmart({
-      hints: p.hints,
-      smart: p.smart,
-      blur: p.blur > 0,
-      platform: p.platformId,
-      onReport: (counts, blur) => { send({ type: "surfaces", counts, blur }); ensureContrast() },
+    applyWall(p.wall)
+    startTakeover({
+      adapter: p.adapter,
+      theme: p.theme,
+      wall: p.wall.wall,
+      look: p.wall.look,
+      hostDark: hostDark ?? true,
+      onReport: (r) => send({ type: "surfaces", counts: r }),
+      ensureStatic: () => { if (sheet && !document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet] },
     })
+    fx()
     mountPanel(p)
     start()
   }
 
   function teardown() {
-    stopSmart()
+    stopTakeover()
     removeLayers()
     removeCss()
-    removeFonts()
     unmountPanel()
+    const html = document.documentElement
     html.removeAttribute("data-livery")
     html.removeAttribute("data-livery-platform")
-    html.removeAttribute("data-livery-host-theme")
   }
-
-  onBlob((key) => { if (payload && payload.fonts.some((f) => f.key === key)) void ensureFonts(payload.fonts) })
 
   const whenReady = (fn: () => void) => {
     if (document.body) fn()
@@ -150,20 +147,32 @@ function boot() {
 
   const api: Api = {
     version: __RUNTIME_VERSION__,
-    applyUpdate: safe((p: Payload, d?: string) => {
-      digest = d ?? digest
-      whenReady(safe(() => { apply(p); send({ type: "applied", digest }) }))
+    applyUpdate: safe((p: Payload, d?: Digests) => {
+      if (d) Object.assign(dg, d)
+      whenReady(safe(() => { apply(p); send({ type: "applied", digest: api.digest() }) }))
     }),
-    digest: () => digest,
+    applyWall: safe((w: WallPart, d?: string) => {
+      if (!payload) return
+      if (d) dg.w = d
+      payload = { ...payload, wall: w }
+      whenReady(safe(() => { applyWall(w); updateWall(w.wall, w.look); send({ type: "applied", digest: api.digest() }) }))
+    }),
+    applyPanel: safe((panel: PanelState | null, d?: string) => {
+      if (!payload) return
+      if (d) dg.p = d
+      payload = { ...payload, panel }
+      whenReady(safe(() => { updatePanel(payload!); send({ type: "applied", digest: api.digest() }) }))
+    }),
+    digest: () => (dg.c ? `${dg.c}:${dg.w}:${dg.p}` : null),
     destroy: safe(() => {
       teardown()
       stopPerf()
-      clearTimeout(settleTimer)
       removeEventListener("focus", onFocus)
       removeEventListener("blur", onBlur)
+      removeEventListener("livery:regions", fx)
       revokeAll()
       resetDegraded()
-      digest = null
+      dg.c = dg.w = dg.p = ""
       payload = null
       started = false
       if (W.__LIVERY__ === api) delete W.__LIVERY__
@@ -177,11 +186,13 @@ function boot() {
     togglePanel: safe(() => togglePanel(), false),
     rescan: safe(rescan),
     status: safe((): Record<string, unknown> => ({
-      digest,
+      digest: api.digest(),
       platform: payload?.platformId,
-      roles: document.querySelectorAll("[data-livery-role]").length,
-      blur: document.querySelectorAll("[data-livery-blur='1']").length,
+      theme: payload?.theme.id,
+      takeover: takeoverStatus(),
+      wall: wallStatus(),
       panel: panelStatus(),
+      runtimes: document.querySelectorAll("#livery-panel-host").length,
       error: lastError || null,
     }), {}),
   }
@@ -189,4 +200,3 @@ function boot() {
 }
 
 try { boot() } catch { /* never break the host */ }
-

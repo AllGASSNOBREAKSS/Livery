@@ -1,19 +1,23 @@
-import { blobUrl, need, onBlob } from "./blobs"
-import type { Payload, RGB } from "./types"
+import { blobUrl, need, onBlob, revoke } from "./blobs"
+import { regionRect } from "./takeover"
+import type { WallPart } from "./types"
 
 /**
- * One wallpaper layer per document (#livery-wallpaper, z-index -1) and one static effects layer
- * (#livery-fx). Images are a single <img> with object-fit: cover, already downscaled and, when the
- * theme wants it, pre-blurred by the engine. There is never a CSS filter on a full-screen layer.
- * Video: one muted <video>, paused when hidden, after 60 s without focus, or when Motion is off.
+ * One wallpaper layer per window (#livery-wallpaper: fixed, inset 0, behind everything) and one
+ * static scanline layer (#livery-fx) limited to the content region.
+ * Switching wallpapers preloads the new media (img.decode / video canplay), then cross-fades it in
+ * over 250 ms (opacity only); the old layer is removed and its blob URL revoked after the fade.
+ * Video is muted and looped, and paused while the window is hidden or minimized.
  */
 let root: HTMLDivElement | null = null
-let media: HTMLImageElement | HTMLVideoElement | null = null
 let shade: HTMLDivElement | null = null
 let fx: HTMLDivElement | null = null
-let current: Payload | null = null
-let blurTimer = 0
+let media: HTMLImageElement | HTMLVideoElement | null = null
+let mediaKey = ""
+let pendingKey = ""
+let part: WallPart | null = null
 let offBlob: (() => void) | null = null
+let seq = 0
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}) {
   const e = document.createElement(tag)
@@ -26,120 +30,110 @@ function ensureRoot() {
   root = el("div", { id: "livery-wallpaper", "aria-hidden": "true" })
   shade = el("div", { class: "lv-shade" })
   root.appendChild(shade)
+  if (media) root.insertBefore(media, shade)
   const host = document.body || document.documentElement
   host.insertBefore(root, host.firstChild)
   return root
 }
 
-function ensureFx(p: Payload) {
-  const want = p.effects.grain || p.effects.scanlines
-  if (!want) { fx?.remove(); fx = null; return }
-  if (!fx?.isConnected) {
-    fx = el("div", { id: "livery-fx", "aria-hidden": "true" })
-    ;(document.body || document.documentElement).appendChild(fx)
-  }
-  fx.replaceChildren()
-  if (p.effects.grain) fx.appendChild(el("div", { class: "lv-grain" }))
-  if (p.effects.scanlines) fx.appendChild(el("div", { class: "lv-scan" }))
-}
-
-function videoShouldPlay() {
-  return !!current && current.motion && !(current.pauseHidden && document.hidden) && !videoBlurPaused
-}
-
-let videoBlurPaused = false
+function shouldPlay() { return !!part && part.motion && !(part.pauseHidden && document.hidden) }
 
 function syncVideo() {
   if (!(media instanceof HTMLVideoElement)) return
-  if (videoShouldPlay()) media.play().catch(() => { /* autoplay blocked: stays on first frame */ })
+  if (shouldPlay()) media.play().catch(() => { /* autoplay blocked: first frame stays */ })
   else media.pause()
 }
 
-function onVisibility() { syncVideo() }
-function onBlurWin() {
-  clearTimeout(blurTimer)
-  blurTimer = setTimeout(() => { videoBlurPaused = true; syncVideo() }, 60000) as unknown as number
+function applyFilter(m: HTMLElement) {
+  // Images arrive pre-blurred from the engine; only video uses a (GPU) blur, and only when asked.
+  const blur = part?.look.blur || 0
+  if (m instanceof HTMLVideoElement && blur > 0) { m.style.filter = `blur(${blur}px)`; m.style.transform = "scale(1.04)" }
+  else { m.style.removeProperty("filter"); m.style.removeProperty("transform") }
 }
-function onFocusWin() { clearTimeout(blurTimer); videoBlurPaused = false; syncVideo() }
 
-function setMedia(p: Payload) {
+function ready(m: HTMLImageElement | HTMLVideoElement) {
+  return new Promise<void>((resolve) => {
+    const done = () => { clearTimeout(t); resolve() }
+    const t = setTimeout(resolve, 5000)
+    if (m instanceof HTMLVideoElement) {
+      if (m.readyState >= 3) return done()
+      m.addEventListener("canplay", done, { once: true })
+      m.addEventListener("error", done, { once: true })
+    } else m.decode().then(done, done)
+  })
+}
+
+function fadeOut(old: HTMLElement | null, key: string) {
+  if (!old) return
+  const a = old.animate([{ opacity: getComputedStyle(old).opacity }, { opacity: 0 }], { duration: 250, easing: "linear", fill: "forwards" })
+  a.finished.catch(() => {}).then(() => {
+    if (old instanceof HTMLVideoElement) { old.pause(); old.removeAttribute("src"); old.load() }
+    old.remove()
+    if (key && key !== mediaKey && key !== pendingKey) revoke(key)
+  })
+}
+
+async function setMedia() {
+  const p = part
+  if (!p || !root) return
   const w = p.wall
-  const want = w.kind === "theme" || !w.key ? null : w
-  const url = want ? blobUrl(want.key!) : undefined
-  if (want && !url) need([want.key])
-  const tag = want?.kind === "video" ? "VIDEO" : want ? "IMG" : null
-  if (!url || !tag) {
-    if (media) { media.remove(); media = null }
-    root!.style.removeProperty("background")
+  const key = p.look.backdrop && w.kind !== "theme" && w.key ? w.key : ""
+  if (!key) {
+    pendingKey = ""
+    const old = media, oldKey = mediaKey
+    media = null; mediaKey = ""
+    fadeOut(old, oldKey)
     return
   }
-  root!.style.background = "#000"
-  if (media && media.tagName === tag && media.getAttribute("src") === url) { syncVideo(); return }
-  media?.remove()
-  if (tag === "VIDEO") {
-    const v = el("video", { muted: "", loop: "", playsinline: "", preload: "auto", disablepictureinpicture: "" }) as HTMLVideoElement
-    v.muted = true
-    v.src = url
-    media = v
-  } else {
-    const i = el("img", { alt: "", decoding: "async" }) as HTMLImageElement
-    i.src = url
-    media = i
-  }
-  root!.insertBefore(media, shade)
+  if (key === mediaKey && media) { applyFilter(media); syncVideo(); return }
+  const url = blobUrl(key)
+  pendingKey = key
+  if (!url) { need([key]); return }
+  const my = ++seq
+  const next = w.kind === "video"
+    ? Object.assign(el("video", { class: "lv-media", muted: "", loop: "", playsinline: "", preload: "auto", disablepictureinpicture: "" }) as HTMLVideoElement, { muted: true, src: url })
+    : Object.assign(el("img", { class: "lv-media", alt: "", decoding: "async" }) as HTMLImageElement, { src: url })
+  applyFilter(next)
+  root.insertBefore(next, shade)
+  await ready(next)
+  if (my !== seq || pendingKey !== key || !root) { next.remove(); return }
+  const old = media, oldKey = mediaKey
+  media = next; mediaKey = key; pendingKey = ""
+  next.classList.add("lv-on")
+  next.animate([{ opacity: 0 }, { opacity: String(p.look.opacity) }], { duration: 250, easing: "linear" })
   syncVideo()
+  fadeOut(old, oldKey)
 }
 
-function lum([r, g, b]: RGB) {
-  const f = (v: number) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
-}
-const contrast = (a: RGB, b: RGB) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) }
+function onVisibility() { syncVideo() }
 
-function parseRgb(s: string): RGB | null {
-  const m = /rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)/.exec(s)
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
-}
-
-/** Measures the host's real text colour and raises the shade until it reaches 4.5:1. */
-export function ensureContrast() {
-  if (!root || !current) return
-  const sample = document.querySelector("[data-livery-role='bubble-ai'] p, main p, [data-livery-role='app-bg'] p, body")
-  const text = (sample && parseRgb(getComputedStyle(sample).color)) || current.textRgb
-  const wall = current.wall.rgb
-  const dim = current.dim
-  const toward: RGB = lum(text) > 0.4 ? [0, 0, 0] : [255, 255, 255]
-  const mix = (a: number): RGB => wall.map((v, i) => v * (1 - a) + toward[i] * a) as RGB
-  let alpha = toward[0] === 0 ? dim : 0
-  // Dim only darkens; on light text the base dim already counts toward contrast.
-  while (alpha < 0.95 && contrast(text, mix(alpha)) < 4.5) alpha += 0.05
-  root.style.setProperty("--lv-scrim-rgb", toward.join(","))
-  root.style.setProperty("--lv-shade", alpha.toFixed(2))
-}
-
-export function applyLayers(p: Payload) {
-  current = p
+export function applyWall(p: WallPart) {
+  part = p
   ensureRoot()
-  setMedia(p)
-  ensureFx(p)
-  ensureContrast()
   if (!offBlob) {
-    offBlob = onBlob((key) => { if (current && key === current.wall.key) setMedia(current) })
+    offBlob = onBlob((key) => { if (key === pendingKey) void setMedia() })
     document.addEventListener("visibilitychange", onVisibility)
-    addEventListener("blur", onBlurWin)
-    addEventListener("focus", onFocusWin)
   }
+  void setMedia()
 }
 
-/** Fullscreen video in the host hides our orb; the wallpaper is behind it anyway. */
+/** Scanlines for retro themes, on the content region only. */
+export function setFx(on: boolean) {
+  const r = on ? regionRect("content") : null
+  if (!r) { fx?.remove(); fx = null; return }
+  if (!fx?.isConnected) { fx = el("div", { id: "livery-fx", "aria-hidden": "true" }); (document.body || document.documentElement).appendChild(fx) }
+  Object.assign(fx.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` })
+}
+
 export function removeLayers() {
   offBlob?.(); offBlob = null
   document.removeEventListener("visibilitychange", onVisibility)
-  removeEventListener("blur", onBlurWin)
-  removeEventListener("focus", onFocusWin)
-  clearTimeout(blurTimer)
   if (media instanceof HTMLVideoElement) { media.pause(); media.removeAttribute("src"); media.load() }
   root?.remove(); fx?.remove()
-  root = media = shade = fx = null
-  current = null
+  root = shade = fx = media = null
+  mediaKey = pendingKey = ""
+  part = null
+  seq++
 }
+
+export function wallStatus() { return { key: mediaKey, pending: pendingKey, playing: media instanceof HTMLVideoElement ? !media.paused : null } }

@@ -1,8 +1,8 @@
 import { send } from "./bridge"
 
 /**
- * Media and font bytes arrive from the engine as base64 chunks (CDP Runtime.evaluate) and become
- * blob: URLs, which get past host CSPs that block http://127.0.0.1. Fonts become FontFace objects.
+ * Media bytes arrive from the engine as base64 chunks (CDP Runtime.evaluate) and become blob:
+ * URLs, which get past host CSPs that block http://127.0.0.1.
  */
 type Pending = { mime: string; parts: Uint8Array[] }
 const pending = new Map<string, Pending>()
@@ -13,7 +13,6 @@ const listeners = new Set<(key: string) => void>()
 
 export function hasBlob(key: string) { return ready.has(key) }
 export function blobUrl(key: string) { return ready.get(key)?.url }
-export function getBlob(key: string) { return ready.get(key)?.blob }
 export function isMissing(key: string) { return missing.has(key) }
 export function onBlob(fn: (key: string) => void) { listeners.add(fn); return () => listeners.delete(fn) }
 
@@ -50,30 +49,14 @@ export function need(keys: (string | undefined)[]) {
   send({ type: "need", keys: want })
 }
 
+/** Frees one blob (a wallpaper that faded out). It is fetched again if needed later. */
+export function revoke(key: string) {
+  const r = ready.get(key)
+  if (r) URL.revokeObjectURL(r.url)
+  ready.delete(key); asked.delete(key)
+}
+
 export function revokeAll() {
   for (const { url } of ready.values()) URL.revokeObjectURL(url)
   ready.clear(); pending.clear(); asked.clear(); missing.clear()
-}
-
-const loadedFonts = new Map<string, FontFace>()
-
-/** Registers fonts with document.fonts from pushed bytes. Never throws into the host. */
-export async function ensureFonts(fonts: { family: string; key: string }[]) {
-  need(fonts.map((f) => f.key))
-  for (const f of fonts) {
-    if (loadedFonts.has(f.family)) continue
-    const blob = getBlob(f.key)
-    if (!blob) continue
-    try {
-      const face = new FontFace(f.family, await blob.arrayBuffer(), { display: "swap" })
-      await face.load()
-      document.fonts.add(face)
-      loadedFonts.set(f.family, face)
-    } catch { /* fall back to the system font */ }
-  }
-}
-
-export function removeFonts() {
-  for (const face of loadedFonts.values()) { try { document.fonts.delete(face) } catch { /* ignore */ } }
-  loadedFonts.clear()
 }

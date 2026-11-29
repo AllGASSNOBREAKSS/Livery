@@ -1,7 +1,7 @@
 {
   "name": "livery-runtime",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
@@ -10,7 +10,6 @@
   },
   "devDependencies": {
     "esbuild": "^0.25.12",
-    "html-to-image": "^1.11.13",
     "preact": "^10.27.2",
     "typescript": "^5.9.3"
   }

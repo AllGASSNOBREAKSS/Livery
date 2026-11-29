@@ -8,54 +8,51 @@ import { DEFAULT_CONFIG, mergeConfigPatch, resolveAppLook, themeDefaultsPatch, v
 import { ConfigStore } from '../engine/config/store.mjs';
 import { THEMES } from '../shared/themes.ts';
 
-test('there are 40 themes with unique ids and 6 categories', () => {
-  assert.equal(THEMES.length, 40);
-  assert.equal(new Set(THEMES.map((t) => t.id)).size, 40);
-  assert.equal(new Set(THEMES.map((t) => t.cat)).size, 6);
+test('exactly seven themes exist, with unique ids and no fonts', () => {
+  assert.deepEqual(THEMES.map((t) => t.id), ['smoke', 'chrome', 'terminal', 'blueprint', 'anime', 'neon', 'comic']);
+  for (const t of THEMES) {
+    assert.equal(t.font, undefined, `${t.id} must not set a font`);
+    assert.ok(['glass', 'solid'].includes(t.nav.style));
+    if (t.nav.style === 'solid') assert.equal(t.nav.blur, 0);
+  }
+  // A mix: not everything is glass.
+  assert.ok(THEMES.filter((t) => t.nav.style === 'solid').length >= 3);
 });
 
 test('validateConfig clamps every range and rejects junk', () => {
-  const c = validateConfig({ themeId: 'nope', glass: 500, blur: -3, dim: 99, edge: 'x', wallpaper: 'javascript:alert(1)', tweaks: { accent: 'red', fontSize: 99, sidebar: 'weird', font: 'comic' } });
+  const c = validateConfig({ themeId: 'nope', opacity: 500, blur: -3, dim: 99, wallpaper: 'javascript:alert(1)', tweaks: { font: 'comic' }, backdrop: 'x' });
   assert.equal(c.themeId, DEFAULT_CONFIG.themeId);
-  assert.equal(c.glass, 95);
+  assert.equal(c.opacity, 100);
   assert.equal(c.blur, 0);
   assert.equal(c.dim, 80);
-  assert.equal(c.edge, 'specular');
   assert.equal(c.wallpaper, 'theme');
-  assert.equal(c.tweaks.accent, 'theme');
-  assert.equal(c.tweaks.fontSize, 20);
-  assert.equal(c.tweaks.sidebar, 'show');
-  assert.equal(c.tweaks.font, 'theme');
+  assert.equal(c.backdrop, true);
+  assert.equal(c.tweaks, undefined);
 });
 
-test('wallpaper values follow the v2 grammar', () => {
-  for (const ok of ['theme', 'desktop', 'dither:waves', 'vault:abc-123', 'we:1846805813', 'builtin:b-gold']) assert.equal(validateConfig({ wallpaper: ok }).wallpaper, ok);
-  for (const bad of ['img:http://x', 'vault:../../etc', 'we:']) assert.equal(validateConfig({ wallpaper: bad }).wallpaper, 'theme');
+test('wallpaper values follow the v2.1 grammar', () => {
+  for (const ok of ['theme', 'builtin:b-gold', 'vault:abc_1', 'we:3395317680']) assert.equal(validateConfig({ wallpaper: ok }).wallpaper, ok);
+  for (const bad of ['desktop', 'dither:veil', 'file:///c:/x', 'we:../../x']) assert.equal(validateConfig({ wallpaper: bad }).wallpaper, 'theme');
 });
 
-test('a v1 config migrates to the nearest v2 theme and keeps its intent', () => {
-  const v1 = { version: 2, theme: { preset: 'tokyo-night', glassBlur: 22, surfaceOpacity: 0.4, accentColor: '#FF00AA' }, wallpaper: { enabled: true, activeId: '__desktop__', dim: 0.3 }, platforms: { kimi: false }, ui: { launchOnStartup: true } };
-  const c = validateConfig(v1);
-  assert.equal(c.version, 3);
-  assert.equal(c.themeId, 'tokyo');
-  assert.equal(c.blur, 22);
-  assert.equal(c.glass, 40);
-  assert.equal(c.dim, 30);
-  assert.equal(c.wallpaper, 'desktop');
-  assert.equal(c.tweaks.accent, '#ff00aa');
-  assert.equal(c.perApp.kimi.enabled, false);
+test('older theme ids map onto the seven themes', () => {
+  assert.equal(validateConfig({ themeId: 'clear' }).themeId, 'smoke');
+  assert.equal(validateConfig({ themeId: 'synthwave' }).themeId, 'neon');
+  assert.equal(validateConfig({ themeId: 'newsprint' }).themeId, 'comic');
+  const v1 = validateConfig({ version: 2, theme: { preset: 'cyberpunk', enabled: true }, wallpaper: { activeId: 'abc', dim: 0.3 } });
+  assert.equal(v1.themeId, 'neon');
+  assert.equal(v1.wallpaper, 'vault:abc');
+  assert.equal(v1.dim, 30);
 });
 
-test('patches merge per app and themeDefaultsPatch mirrors Studio', () => {
-  let c = mergeConfigPatch(DEFAULT_CONFIG, { perApp: { chatgpt: { themeId: 'dracula' } } });
-  c = mergeConfigPatch(c, { perApp: { chatgpt: { enabled: false } }, tweaks: { zen: true } });
-  assert.equal(c.perApp.chatgpt.themeId, 'dracula');
-  assert.equal(c.perApp.chatgpt.enabled, false);
-  assert.equal(c.tweaks.zen, true);
-  assert.equal(c.tweaks.sidebar, 'show');
-  const d = themeDefaultsPatch('terminal');
-  assert.equal(d.tweaks.scanlines, true);
-  assert.equal(resolveAppLook(mergeConfigPatch(DEFAULT_CONFIG, { perApp: { kimi: { themeId: 'paper' } } }), 'kimi').themeId, 'paper');
+test('patches merge per app and themeDefaultsPatch resets the wallpaper look', () => {
+  let c = mergeConfigPatch(DEFAULT_CONFIG, { perApp: { claude: { themeId: 'comic' } } });
+  c = mergeConfigPatch(c, { perApp: { claude: { enabled: false } } });
+  assert.deepEqual(c.perApp.claude, { enabled: false, themeId: 'comic' });
+  assert.equal(resolveAppLook(c, 'claude').themeId, 'comic');
+  assert.equal(resolveAppLook(c, 'chatgpt').themeId, DEFAULT_CONFIG.themeId);
+  assert.deepEqual(themeDefaultsPatch('terminal'), { themeId: 'terminal', dim: 35, blur: 0, opacity: 100 });
+  assert.equal(mergeConfigPatch(c, { perApp: { kimi: { enabled: false } } }).perApp.kimi, undefined);
 });
 
 test('ConfigStore persists and recovers from a corrupt file', () => {
@@ -63,12 +60,12 @@ test('ConfigStore persists and recovers from a corrupt file', () => {
   try {
     const s = new ConfigStore({ dataDir: dir });
     s.load();
-    s.update({ themeId: 'aurora' });
+    s.update({ themeId: 'anime' });
     const s2 = new ConfigStore({ dataDir: dir });
-    assert.equal(s2.load().config.themeId, 'aurora');
+    assert.equal(s2.load().config.themeId, 'anime');
     fs.writeFileSync(path.join(dir, 'config.json'), '{broken');
     const s3 = new ConfigStore({ dataDir: dir });
-    assert.equal(s3.load().config.themeId, 'clear');
+    assert.equal(s3.load().config.themeId, 'smoke');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

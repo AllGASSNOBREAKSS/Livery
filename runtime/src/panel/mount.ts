@@ -1,1 +1,1 @@
-export { mountPanel, unmountPanel, togglePanel, panelStatus } from './view'
+export { mountPanel, unmountPanel, updatePanel, togglePanel, panelStatus } from "./view"

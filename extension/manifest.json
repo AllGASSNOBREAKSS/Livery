@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Livery Companion",
-  "version": "2.0.0",
-  "description": "Live frosted-glass themes, custom image/video wallpapers, and search/prompt bar transparency across ChatGPT, Claude, Kimi, DeepSeek, Ollama/Open WebUI, OpenCode, Gemini & Grok.",
+  "version": "2.1.0",
+  "description": "Live frosted-glass themes, custom image/video wallpapers, and search/prompt bar transparency across ChatGPT, Claude, DeepSeek, OpenCode and Grok.",
   "permissions": [
     "storage"
   ],
@@ -12,12 +12,7 @@
     "https://chatgpt.com/*",
     "https://chat.openai.com/*",
     "https://claude.ai/*",
-    "https://kimi.com/*",
-    "https://www.kimi.com/*",
-    "https://kimi.moonshot.cn/*",
     "https://chat.deepseek.com/*",
-    "https://gemini.google.com/*",
-    "https://aistudio.google.com/*",
     "https://grok.com/*"
   ],
   "background": {
@@ -29,17 +24,8 @@
         "https://chatgpt.com/*",
         "https://chat.openai.com/*",
         "https://claude.ai/*",
-        "https://kimi.com/*",
-        "https://www.kimi.com/*",
-        "https://kimi.moonshot.cn/*",
         "https://chat.deepseek.com/*",
-        "https://gemini.google.com/*",
-        "https://aistudio.google.com/*",
         "https://grok.com/*",
-        "http://localhost:3000/*",
-        "http://127.0.0.1:3000/*",
-        "http://localhost:8080/*",
-        "http://127.0.0.1:8080/*",
         "http://localhost:4096/*",
         "http://127.0.0.1:4096/*"
       ],

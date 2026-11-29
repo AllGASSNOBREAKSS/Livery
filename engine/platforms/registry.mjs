@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 /**
- * Canonical registry of all desktop and web AI platforms supported by Livery.
+ * The apps Livery supports: Antigravity, Claude, ChatGPT (and Codex), OpenCode, DeepSeek, Cursor and Grok.
  * Never touches app binaries or app.asar; operates solely via CDP / WebView2 debug ports
  * or the Livery Companion MV3 browser extension.
  */
@@ -38,26 +38,6 @@ export function buildPlatformDefinitions(env = process.env) {
       defaultDebugPort: null,
     },
     {
-      id: 'antigravity-ide',
-      name: 'Antigravity IDE',
-      category: 'desktop',
-      brandColor: '#34A853',
-      transport: 'electron-cdp',
-      processNames: ['Antigravity IDE.exe'],
-      exeCandidates: [
-        path.join(localAppData, 'Programs', 'Antigravity IDE', 'Antigravity IDE.exe'),
-      ],
-      activePortFiles: [
-        path.join(appData, 'Antigravity IDE', 'DevToolsActivePort'),
-        path.join(localAppData, 'Antigravity IDE', 'DevToolsActivePort'),
-        path.join(home, '.config', 'Antigravity IDE', 'DevToolsActivePort'),
-      ],
-      urlMatchers: [/^vscode-file:\/\//i, /workbench/i, /antigravity/i],
-      titleMatchers: [/\bantigravity\b/i],
-      webDomains: [],
-      defaultDebugPort: null,
-    },
-    {
       id: 'claude',
       name: 'Claude',
       category: 'both',
@@ -88,7 +68,7 @@ export function buildPlatformDefinitions(env = process.env) {
     },
     {
       id: 'codex',
-      name: 'OpenAI Codex',
+      name: 'Codex',
       category: 'desktop',
       brandColor: '#10A37F',
       transport: 'electron-cdp',
@@ -144,45 +124,6 @@ export function buildPlatformDefinitions(env = process.env) {
       defaultDebugPort: 9333,
     },
     {
-      id: 'kimi',
-      name: 'Kimi',
-      category: 'both',
-      brandColor: '#38BDF8',
-      transport: 'web-and-electron',
-      processNames: ['Kimi.exe', 'kimi.exe'],
-      exeCandidates: [
-        path.join(localAppData, 'Programs', 'Kimi', 'Kimi.exe'),
-      ],
-      activePortFiles: [
-        path.join(appData, 'Kimi', 'DevToolsActivePort'),
-        path.join(appData, 'kimi-desktop', 'DevToolsActivePort'),
-      ],
-      urlMatchers: [/kimi\.com/i, /kimi\.moonshot\.cn/i],
-      titleMatchers: [/\bkimi\b/i],
-      webDomains: ['kimi.com', 'www.kimi.com', 'kimi.moonshot.cn'],
-      webAppUrl: 'https://kimi.com',
-      defaultDebugPort: null,
-    },
-    {
-      id: 'ollama',
-      name: 'Ollama & Open WebUI',
-      category: 'both',
-      brandColor: '#F8FAFC',
-      transport: 'webview2-cdp',
-      processNames: ['ollama app.exe'],
-      exeCandidates: [
-        path.join(localAppData, 'Programs', 'Ollama', 'ollama app.exe'),
-      ],
-      activePortFiles: [
-        path.join(appData, 'Ollama', 'DevToolsActivePort'),
-        path.join(localAppData, 'Ollama', 'DevToolsActivePort'),
-      ],
-      urlMatchers: [/ollama/i, /open-webui/i, /^https?:\/\/(?:127\.0\.0\.1|localhost):(?:3000|8080|11434|11435)\b/i],
-      titleMatchers: [/\bollama\b/i, /\bopen webui\b/i],
-      webDomains: ['localhost:3000', '127.0.0.1:3000', 'localhost:8080', '127.0.0.1:8080'],
-      defaultDebugPort: 9229,
-    },
-    {
       id: 'opencode',
       name: 'OpenCode',
       category: 'both',
@@ -225,26 +166,6 @@ export function buildPlatformDefinitions(env = process.env) {
       defaultDebugPort: null,
     },
     {
-      id: 'hermes',
-      name: 'Hermes',
-      category: 'desktop',
-      brandColor: '#F59E0B',
-      transport: 'electron-cdp',
-      processNames: ['Hermes.exe'],
-      exeCandidates: [
-        path.join(localAppData, 'hermes', 'hermes-agent', 'apps', 'desktop', 'release', 'win-unpacked', 'Hermes.exe'),
-        path.join(localAppData, 'Programs', 'Hermes', 'Hermes.exe'),
-      ],
-      activePortFiles: [
-        path.join(appData, 'Hermes', 'DevToolsActivePort'),
-        path.join(appData, 'hermes-desktop', 'DevToolsActivePort'),
-      ],
-      urlMatchers: [/hermes/i],
-      titleMatchers: [/\bhermes\b/i],
-      webDomains: [],
-      defaultDebugPort: null,
-    },
-    {
       id: 'cursor',
       name: 'Cursor',
       category: 'desktop',
@@ -264,23 +185,8 @@ export function buildPlatformDefinitions(env = process.env) {
       defaultDebugPort: null,
     },
     {
-      id: 'gemini',
-      name: 'Google Gemini & AI Studio',
-      category: 'web',
-      brandColor: '#4285F4',
-      transport: 'browser-extension',
-      processNames: [],
-      exeCandidates: [],
-      activePortFiles: [],
-      urlMatchers: [/gemini\.google\.com/i, /aistudio\.google\.com/i],
-      titleMatchers: [/\bgemini\b/i, /\bgoogle ai studio\b/i],
-      webDomains: ['gemini.google.com', 'aistudio.google.com'],
-      webAppUrl: 'https://gemini.google.com',
-      defaultDebugPort: null,
-    },
-    {
       id: 'grok',
-      name: 'xAI Grok',
+      name: 'Grok',
       category: 'both',
       brandColor: '#E2E8F0',
       transport: 'electron-cdp',
@@ -325,7 +231,7 @@ export function identifyPlatformForTarget(target, env = process.env) {
     }
   }
 
-  if (/\bantigravity ide\b/i.test(title)) return 'antigravity-ide';
+  if (/\bantigravity ide\b/i.test(title)) return null; // Antigravity IDE is not supported; only the agent manager is.
   if (/\bantigravity\b/i.test(title) || /antigravity/i.test(url)) return 'antigravity';
   if (/\bcursor\b/i.test(title)) return 'cursor';
   if (/\bclaude\b/i.test(title)) return 'claude';
@@ -333,9 +239,6 @@ export function identifyPlatformForTarget(target, env = process.env) {
   if (/\bchatgpt\b/i.test(title)) return 'chatgpt';
   if (/\bopencode\b/i.test(title)) return 'opencode';
   if (/\bdeepseek\b/i.test(title)) return 'deepseek';
-  if (/\bhermes\b/i.test(title)) return 'hermes';
-  if (/\bollama\b/i.test(title) || /\bopen webui\b/i.test(title)) return 'ollama';
-  if (/\bkimi\b/i.test(title)) return 'kimi';
   if (/\bgrok\b/i.test(title)) return 'grok';
 
   // Fallback by DevToolsActivePort path hint if provided

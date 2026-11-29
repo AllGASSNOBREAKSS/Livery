@@ -12,8 +12,8 @@ import { probeMedia, readImageSize, renderThumb } from './render.mjs';
  */
 const VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov', '.m4v', '.mkv', '.avi']);
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.avif']);
-const LOW_W = 2560;
-const LOW_H = 1440;
+const LOW_W = 1920;
+const LOW_H = 1080;
 
 /** JSON with a UTF-8 BOM, comments or trailing commas. */
 export function parseLooseJson(text) {
@@ -76,8 +76,11 @@ export function findStaleSelections(weDirs) {
 
 function classify(item) {
   const t = String(item.type || '').toLowerCase();
-  if (t === 'web') return { ok: false, why: 'Skipped: web wallpapers run scripts, so they stay in Wallpaper Engine.' };
-  if (t === 'application') return { ok: false, why: 'Skipped: application wallpapers are programs, so they stay in Wallpaper Engine.' };
+  // Web and application wallpapers run code, so Livery shows their preview as a still image.
+  if (t === 'web' || t === 'application') {
+    const preview = item.previewPath && fs.existsSync(item.previewPath) ? item.previewPath : '';
+    return preview ? { ok: true, kind: 'still', staticPreview: true, media: preview, preview } : { ok: false, why: 'Skipped: this wallpaper has no preview image.' };
+  }
   const folder = item.folderDir;
   const file = item.filePath && fs.existsSync(item.filePath) ? item.filePath : '';
   if (t === 'video' || VIDEO_EXTS.has(path.extname(file).toLowerCase())) {
@@ -170,7 +173,7 @@ export class WeLibrary {
         staticPreview: Boolean(c.staticPreview),
         width: cached?.width || 0,
         height: cached?.height || 0,
-        lowRes: Boolean(cached?.lowRes),
+        lowRes: Boolean(cached?.width && (cached.width < LOW_W || cached.height < LOW_H)),
         sizeBytes: it.sizeBytes || 0,
         folder: it.folderDir,
         library: libraryOf(it.folderDir),
@@ -253,14 +256,13 @@ export class WeLibrary {
   publicView() {
     const r = this.result;
     if (!r) return { ok: true, scanning: true, items: [], stats: { total: 0, ready: 0, video: 0, scene: 0, skipped: 0, lowRes: 0 } };
-    const showLowRes = this.getSettings().showLowRes;
     return {
       ...r,
       scanning: Boolean(this.scanning),
       items: r.items.map(({ media: _m, preview: _p, thumb, _sizeKey, _raw, ...rest }) => ({
         ...rest,
         hasThumb: Boolean(thumb),
-        hidden: rest.lowRes && !showLowRes,
+        hidden: false,
         res: rest.width ? `${rest.width}×${rest.height}` : rest.kind === 'scene' ? 'scene' : '—',
       })),
     };

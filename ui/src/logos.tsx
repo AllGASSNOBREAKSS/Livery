@@ -3,18 +3,14 @@
 import claude from "@lobehub/icons-static-svg/icons/claude-color.svg?raw"
 import openai from "@lobehub/icons-static-svg/icons/openai.svg?raw"
 import codex from "@lobehub/icons-static-svg/icons/codex-color.svg?raw"
-import kimi from "@lobehub/icons-static-svg/icons/kimi-color.svg?raw"
 import deepseek from "@lobehub/icons-static-svg/icons/deepseek-color.svg?raw"
-import ollama from "@lobehub/icons-static-svg/icons/ollama.svg?raw"
 import antigravity from "@lobehub/icons-static-svg/icons/antigravity-color.svg?raw"
 import opencode from "@lobehub/icons-static-svg/icons/opencode.svg?raw"
-import gemini from "@lobehub/icons-static-svg/icons/gemini-color.svg?raw"
 import grok from "@lobehub/icons-static-svg/icons/grok.svg?raw"
 import cursor from "@lobehub/icons-static-svg/icons/cursor.svg?raw"
-import hermes from "@lobehub/icons-static-svg/icons/hermesagent.svg?raw"
 import { cn } from "@/lib/utils"
 
-export const BRAND_SVG: Record<string, string> = { claude, chatgpt: openai, codex, kimi, deepseek, ollama, antigravity, opencode, gemini, grok, cursor, hermes, "antigravity-ide": antigravity }
+export const BRAND_SVG: Record<string, string> = { antigravity, claude, chatgpt: openai, codex, opencode, deepseek, cursor, grok }
 
 const sized = (svg: string) => svg.replace(/height="1em"/, 'height="100%"').replace(/width="1em"/, 'width="100%"')
 

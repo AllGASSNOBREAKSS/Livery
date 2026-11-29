@@ -67,12 +67,12 @@ export function isEligibleTarget(target, options = {}) {
   if (lowUrl.startsWith('file://')) {
     return (
       Boolean(options.platformHint) ||
-      /workbench|antigravity|claude|codex|chatgpt|opencode|deepseek|hermes|ollama|cursor/i.test(lowUrl) ||
-      /\b(?:antigravity|claude|codex|chatgpt|opencode|deepseek|hermes|ollama|cursor)\b/i.test(title)
+      /workbench|antigravity|claude|codex|chatgpt|opencode|deepseek|grok|cursor/i.test(lowUrl) ||
+      /\b(?:antigravity|claude|codex|chatgpt|opencode|deepseek|grok|cursor)\b/i.test(title)
     );
   }
 
-  if (/^https:\/\/(?:chatgpt\.com|chat\.openai\.com|claude\.ai|kimi\.com|www\.kimi\.com|kimi\.moonshot\.cn|chat\.deepseek\.com|gemini\.google\.com|aistudio\.google\.com|grok\.com)\b/i.test(lowUrl)) {
+  if (/^https:\/\/(?:chatgpt\.com|chat\.openai\.com|claude\.ai|chat\.deepseek\.com|grok\.com)\b/i.test(lowUrl)) {
     return true;
   }
 
@@ -83,8 +83,8 @@ export function isEligibleTarget(target, options = {}) {
     return false;
   }
   const portNum = Number(m[3] || 0);
-  if (options.platformHint || [3000, 4096, 8080, 9229, 11434, 11435].includes(portNum)) return true;
-  if (/\b(?:antigravity|claude|codex|chatgpt|opencode|deepseek|hermes|ollama|open webui)\b/i.test(title)) {
+  if (options.platformHint || [4096].includes(portNum)) return true;
+  if (/\b(?:antigravity|claude|codex|chatgpt|opencode|deepseek|grok)\b/i.test(title)) {
     return true;
   }
   if (m[1].toLowerCase() === 'https' && (!title || /^127\.0\.0\.1(?::\d+)?/.test(title))) {
@@ -193,7 +193,7 @@ async function isPortAlive(port, fetchImpl = globalThis.fetch, timeoutMs = 450) 
 
 /**
  * Discovers all live CDP endpoints across every registered platform (Electron DevToolsActivePort
- * files + explicit port + WebView2 known debug ports like Ollama 9229 if alive).
+ * files + explicit port + the fixed ChatGPT/Codex port 9333 if alive).
  */
 export async function discoverAllCdpEndpoints(options = {}) {
   const env = options.env || process.env;
@@ -226,10 +226,9 @@ export async function discoverAllCdpEndpoints(options = {}) {
     });
   }
 
-  // Check well-known deterministic CDP ports (e.g. Ollama WebView2 9229 & ChatGPT/Codex MSIX 9333)
+  // Check well-known deterministic CDP ports (ChatGPT/Codex MSIX 9333)
   if (options.probeWebView2Ports !== false) {
     const knownPorts = [
-      { platformId: 'ollama', port: Number(env.LIVERY_OLLAMA_CDP_PORT || 9229), source: 'webview2-cdp' },
       { platformId: 'chatgpt', port: Number(env.LIVERY_CHATGPT_CDP_PORT || 9333), source: 'electron-fixed-cdp' },
     ];
     for (const kp of knownPorts) {
@@ -404,7 +403,7 @@ export async function listAllEligibleTargets(port, options = {}) {
     platformId: identifyPlatformForTarget({ ...t, platformHint, portFile: options.filePath || '' }),
   });
   return {
-    pageTargets: targets.filter((t) => isEligibleTarget(t, { platformHint })).map(annotate),
+    pageTargets: targets.filter((t) => isEligibleTarget(t, { platformHint })).map(annotate).filter((t) => t.platformId),
     swarmTargets: targets.filter(isEligibleSwarmTarget).map(annotate),
   };
 }

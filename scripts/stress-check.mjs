@@ -3,7 +3,7 @@ const argv=process.argv.slice(2),value=k=>argv.find(a=>a.startsWith(k+'='))?.sli
 const connection=JSON.parse(fs.readFileSync(value('--connection'),'utf8')),seconds=Number(value('--seconds')||300),output=path.resolve(value('--output')||'docs/verification/stress-report.json');
 async function api(route,method='GET',body){const r=await fetch(`http://127.0.0.1:${connection.port}${route}`,{method,headers:{Authorization:`Bearer ${connection.token}`,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error(await r.text());return r.json()}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const targets=(value('--targets')||'deepseek,kimi,ollama,antigravity,hermes').split(','),report={started:new Date().toISOString(),requestedSeconds:seconds,targets:[],samples:[],errors:[]};
+const targets=(value('--targets')||'deepseek,antigravity,opencode,chatgpt').split(','),report={started:new Date().toISOString(),requestedSeconds:seconds,targets:[],samples:[],errors:[]};
 fs.mkdirSync(path.dirname(output),{recursive:true});
 const started=performance.now();
 for(const [index,id] of targets.entries()){

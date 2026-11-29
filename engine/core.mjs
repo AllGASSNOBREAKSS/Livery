@@ -3,22 +3,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FONTS, THEMES } from '../shared/themes.ts';
+import { THEMES } from '../shared/themes.ts';
 import { HostManager } from './cdp/hosts.mjs';
 import { discoverAllCdpEndpoints, watchAllDevToolsActivePorts, watchCdpTargets } from './cdp/transport.mjs';
 import { isAppEnabled, mergeConfigPatch, themeDefaultsPatch } from './config/schema.mjs';
 import { ConfigStore } from './config/store.mjs';
 import { detectAllPlatforms } from './platforms/detector.mjs';
+import { adapterFor } from './platforms/adapters/index.mjs';
 import { PLATFORM_DEFINITIONS } from './platforms/registry.mjs';
-import { averageWallColor, compileSwarmCss, compileThemeCss, parseColor, ROLES_VERSION, themeById } from './themes/compiler.mjs';
-import { PLATFORM_HINTS } from './themes/hints.mjs';
-import { resolveDesktopWallpaper } from './wallpaper/desktop-wallpaper.mjs';
-import { averageColor, checkWallpaperSize, probeMedia, readImageSize, renderImage, renderThumb, renderVideo } from './wallpaper/render.mjs';
+import { averageWallColor, compileSwarmCss, compileThemeCss, runtimeTheme, themeById } from './themes/compiler.mjs';
+import { averageColor, checkWallpaperSize, lumaGrid, probeMedia, readImageSize, renderImage, renderThumb, renderVideo } from './wallpaper/render.mjs';
 import { createWorkshopWatcher, getMimeType, WallpaperVault } from './wallpaper/vault.mjs';
 import { WeLibrary } from './wallpaper/we.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '2.0.0';
+export const VERSION = '2.1.0';
 
 /** Where bundled resources live: next to engine.cjs when packaged, the Tauri resources dir in dev. */
 export function resolveResourcesDir() {
@@ -41,18 +40,14 @@ const PLATFORM_NAMES = Object.fromEntries(PLATFORM_DEFINITIONS.map((p) => [p.id,
 const FALLBACK_POLL_ATTACHED_MS = 15000;
 const FALLBACK_POLL_IDLE_MS = 30000;
 
-function fontFamily(css) {
-  const m = /"([^"]+)"/.exec(css || '');
-  return m ? m[1] : '';
-}
-
 function badgeFor(w, h, kind) {
+  if (kind === 'still') return 'still image';
+  if (w && (w < 1920 || h < 1080)) return 'small';
   if (w >= 7680) return '8K';
-  if (w >= 5120) return '5K';
   if (w >= 3840) return '4K';
-  if (kind === 'scene') return 'SCENE';
-  if (w >= 2560) return 'QHD';
-  return w ? `${h}p` : '';
+  if (kind === 'scene') return 'scene';
+  if (kind === 'video') return 'video';
+  return w >= 2560 ? 'QHD' : w ? `${h}p` : '';
 }
 
 export class LiveryEngine {
@@ -72,6 +67,7 @@ export class LiveryEngine {
     this.degraded = new Set();
     this.screen = { w: 2560, h: 1440 };
     this.colors = new Map();
+    this.probes = new Map();
     this.platformCache = { at: 0, list: [] };
     this.listeners = new Set();
     this.uploads = new Map();
@@ -145,7 +141,7 @@ export class LiveryEngine {
     let p = patch && typeof patch === 'object' ? { ...patch } : {};
     if (typeof p.themeId === 'string' && p.themeId !== this.config.themeId && !p.keepLook) {
       const d = themeDefaultsPatch(p.themeId);
-      p = { ...d, ...p, tweaks: { ...(d.tweaks || {}), ...(p.tweaks || {}) } };
+      p = { ...d, ...p };
     }
     delete p.keepLook;
     const before = JSON.stringify(this.config);
@@ -168,38 +164,76 @@ export class LiveryEngine {
 
   // ---------- payloads ----------
 
+  /** Bucketed so dragging the blur slider reuses a handful of renders. */
+  blurBucket(look) {
+    return Math.min(40, Math.round((look.blur || 0) / 4) * 4);
+  }
+
+  /** The wallpaper as the runtime sees it: kind, media key, average colour, luma grid. */
   wallFor(look) {
     const wp = look.wallpaper;
     const theme = themeById(look.themeId);
     const themeWall = { kind: 'theme', rgb: averageWallColor(theme.wall) };
-    if (!wp || wp === 'theme' || wp.startsWith('dither:')) return themeWall;
+    if (!look.backdrop || !wp || wp === 'theme') return themeWall;
+    const src = this.wallSource(wp);
+    if (!src) return themeWall;
     const size = `${this.screen.w}x${this.screen.h}`;
     const battery = this.power.onBattery && this.config.settings.batterySaver;
-    if (wp === 'desktop') {
-      const d = resolveDesktopWallpaper();
-      if (!d?.available || !d.filePath) return themeWall;
-      const key = `wp:desktop:${d.versionKey || 'v'}:${size}`;
-      return { kind: 'image', key, mime: 'image/jpeg', rgb: this.colorOf(d.filePath, themeWall.rgb) };
+    const probe = this.probeOf(src.file);
+    const base = { rgb: this.colorOf(src.file, themeWall.rgb), grid: probe.grid, aspect: probe.aspect };
+    if (src.kind === 'video') {
+      if (battery || !this.config.motion) {
+        if (!src.poster) return themeWall;
+        return { ...base, kind: 'image', key: `wp:${src.ns}-poster:${src.id}:${size}:${this.blurBucket(look)}`, mime: 'image/jpeg' };
+      }
+      return { ...base, kind: 'video', key: `wp:${src.ns}-video:${src.id}:${this.screen.h}`, mime: 'video/mp4' };
     }
+    return { ...base, kind: 'image', key: `wp:${src.ns}:${src.id}:${size}:${this.blurBucket(look)}`, mime: 'image/jpeg' };
+  }
+
+  /**
+   * Where a wallpaper's pixels come from. Wallpaper Engine videos and images play straight from the
+   * Steam folder (a cached re-encode, no copy, no size limit); scenes go through the extractor.
+   * { ns, id, kind: 'image'|'video', file, poster }
+   */
+  wallSource(wp) {
     if (wp.startsWith('builtin:')) {
       const id = wp.slice(8);
       const file = path.join(this.res, 'builtin', `${id}.jpg`);
-      if (!fs.existsSync(file)) return themeWall;
-      return { kind: 'image', key: `wp:builtin:${id}:${size}`, mime: 'image/jpeg', rgb: this.colorOf(file, themeWall.rgb) };
+      return fs.existsSync(file) ? { ns: 'builtin', id, kind: 'image', file } : null;
     }
-    const item = this.vaultItemFor(wp);
-    if (!item) return themeWall;
-    const media = path.join(this.vault.wallpapersDir, item.id, item.mediaRel || item.previewRel || '');
-    if (!fs.existsSync(media)) return themeWall;
-    if (item.kind === 'video') {
-      if (battery || !this.config.motion) {
-        const poster = item.previewRel ? path.join(this.vault.wallpapersDir, item.id, item.previewRel) : '';
-        if (poster && fs.existsSync(poster)) return { kind: 'image', key: `wp:poster:${item.id}:${size}`, mime: 'image/jpeg', rgb: this.colorOf(poster, themeWall.rgb) };
-        return themeWall;
+    if (wp.startsWith('we:')) {
+      const id = wp.slice(3);
+      const it = this.we.get(id);
+      if (!it?.ok) return null;
+      if (it.kind === 'video' && fs.existsSync(it.media)) return { ns: 'we', id, kind: 'video', file: it.media, poster: it.preview && fs.existsSync(it.preview) ? it.preview : '' };
+      if ((it.kind === 'image' || it.kind === 'still') && fs.existsSync(it.media)) return { ns: 'we', id, kind: 'image', file: it.media };
+      // Scene: the extracted vault copy when ready, the preview until then. Never a black frame.
+      const v = this.vaultItemFor(wp);
+      if (v) {
+        const s = this.vaultSource(v);
+        if (s) return s;
       }
-      return { kind: 'video', key: `wp:video:${item.id}:${this.screen.h}`, mime: 'video/mp4', rgb: this.colorOf(media, themeWall.rgb) };
+      if (it.preview && fs.existsSync(it.preview)) return { ns: 'we', id, kind: 'image', file: it.preview };
+      return null;
     }
-    return { kind: 'image', key: `wp:vault:${item.id}:${size}`, mime: 'image/jpeg', rgb: this.colorOf(media, themeWall.rgb) };
+    if (wp.startsWith('vault:')) {
+      const v = this.vault.get(wp.slice(6));
+      return v ? this.vaultSource(v) : null;
+    }
+    return null;
+  }
+
+  vaultSource(item) {
+    const dir = path.join(this.vault.wallpapersDir, item.id);
+    const media = item.mediaRel ? path.join(dir, item.mediaRel) : '';
+    const preview = item.previewRel ? path.join(dir, item.previewRel) : '';
+    if (item.kind === 'video' && media && fs.existsSync(media)) return { ns: 'vault', id: item.id, kind: 'video', file: media, poster: preview && fs.existsSync(preview) ? preview : '' };
+    // A sprite sheet holds many frames in one image; its preview is the clean still.
+    const still = item.kind === 'scene-spritesheet' ? preview : media || preview;
+    if (still && fs.existsSync(still)) return { ns: 'vault', id: item.id, kind: 'image', file: still };
+    if (preview && fs.existsSync(preview)) return { ns: 'vault', id: item.id, kind: 'image', file: preview };
+    return null;
   }
 
   vaultItemFor(wp) {
@@ -224,33 +258,44 @@ export class LiveryEngine {
     return fallback;
   }
 
+  /** Luma grid and aspect ratio of a wallpaper file, computed once in the background. */
+  probeOf(file) {
+    const hit = this.probes.get(file);
+    if (hit) return hit;
+    const entry = { grid: undefined, aspect: undefined };
+    this.probes.set(file, entry);
+    Promise.all([lumaGrid(file), probeMedia(file).catch(() => null)]).then(([grid, p]) => {
+      entry.grid = grid || undefined;
+      if (p?.width && p?.height) entry.aspect = Math.round((p.width / p.height) * 1000) / 1000;
+      else {
+        const s = readImageSize(file);
+        if (s?.width) entry.aspect = Math.round((s.width / s.height) * 1000) / 1000;
+      }
+      if (entry.grid || entry.aspect) this.schedulePush();
+    });
+    return entry;
+  }
+
   payloadFor(host) {
     const cfg = this.config;
     const platformId = host.platformId || '';
     if (!isAppEnabled(cfg, platformId)) return null;
     const ctx = { degraded: this.degraded.has(platformId), onBattery: this.power.onBattery, batterySaver: cfg.settings.batterySaver };
     const { css, hash, look } = compileThemeCss(cfg, platformId, this.store.getCustomCss(), ctx);
-    const wall = this.wallFor({ ...look, themeId: look.themeId, wallpaper: look.wallpaper });
-    const fonts = [];
-    const fam = fontFamily(look.fontCss);
-    if (fam) fonts.push({ family: fam, key: `font:${look.fontId}` });
+    const wall = this.wallFor(look);
     return {
       enabled: true,
       platformId,
       css,
       cssHash: hash,
-      hints: PLATFORM_HINTS[platformId] || {},
-      smart: cfg.smart,
-      rolesVersion: ROLES_VERSION,
-      wall,
-      dim: look.dim / 100,
-      effects: look.effects,
-      motion: cfg.motion,
-      fullMotion: cfg.settings.fullMotion,
-      pauseHidden: cfg.settings.pauseHidden,
-      blur: look.blur,
-      textRgb: parseColor(look.theme.text) || [255, 255, 255],
-      fonts,
+      adapter: adapterFor(platformId),
+      theme: runtimeTheme(look, wall.rgb),
+      wall: {
+        wall,
+        look: { opacity: look.opacity, blur: wall.kind === 'video' ? look.blur : 0, dim: look.dim, backdrop: look.backdrop },
+        motion: cfg.motion,
+        pauseHidden: cfg.settings.pauseHidden,
+      },
       orb: cfg.orb,
       panel: this.panelState(platformId, look),
     };
@@ -258,35 +303,31 @@ export class LiveryEngine {
 
   panelState(platformId, look) {
     const cfg = this.config;
-    const apps = this.appsSummary();
     return {
       appId: platformId,
       appName: PLATFORM_NAMES[platformId] || platformId,
       themeId: look?.themeId || cfg.themeId,
-      glass: cfg.glass,
+      backdrop: cfg.backdrop,
+      wallpaper: cfg.wallpaper,
+      opacity: cfg.opacity,
       blur: cfg.blur,
       dim: cfg.dim,
-      wallpaper: cfg.wallpaper,
-      smart: cfg.smart,
-      tweaks: cfg.tweaks,
-      apps,
       backgrounds: this.backgroundList(),
-      weImported: (this.we.result?.items || []).filter((i) => i.ok).length,
       version: VERSION,
     };
   }
 
-  /** Every background the panel and Studio can pick, with thumbnail blob keys. */
+  /** Every background the panel and Studio can pick, with thumbnail blob keys. Nothing is hidden. */
   backgroundList() {
     const out = [];
-    const showLow = this.config.settings.showLowRes;
     for (const it of this.we.result?.items || []) {
-      if (!it.ok || (it.lowRes && !showLow)) continue;
-      out.push({ id: `we:${it.id}`, label: it.title, thumb: it.thumb ? `thumb:we:${it.id}` : undefined, badge: badgeFor(it.width, it.height, it.kind), group: 'we' });
+      if (!it.ok) continue;
+      out.push({ id: `we:${it.id}`, label: it.title, thumb: it.thumb ? `thumb:we:${it.id}` : undefined, badge: badgeFor(it.width, it.height, it.kind), group: 'we', still: it.kind === 'still' });
     }
     for (const v of this.vault.items) {
       if (v.sourceKind && v.sourceKind !== 'upload' && v.sourceKey) continue;
       if (v.sourceKey && /^we-/.test(v.sourceKey)) continue;
+      if (v.workshopId) continue;
       out.push({ id: `vault:${v.id}`, label: v.title || v.id, thumb: `thumb:vault:${v.id}`, badge: badgeFor(v.width || 0, v.height || 0, v.kind), group: 'upload' });
     }
     for (const b of BUILTIN) out.push({ id: `builtin:${b.id}`, label: b.name, thumb: `thumb:builtin:${b.id}`, group: 'builtin' });
@@ -295,46 +336,34 @@ export class LiveryEngine {
 
   // ---------- media ----------
 
+  /**
+   * Media keys: wp:<ns>:<id>:<WxH>:<blur> (image), wp:<ns>-poster:<id>:<WxH>:<blur> (video poster),
+   * wp:<ns>-video:<id>:<height> (video, re-encoded to the window height at 30 fps), thumb:<group>:<id>.
+   */
   async resolveMedia(key) {
     const parts = key.split(':');
-    const [kind, a, b] = parts;
-    const [w, h] = String(parts[parts.length - 1] || '').split('x').map(Number);
-    const size = { width: w || this.screen.w, height: h || this.screen.h };
-    if (kind === 'logo' && /^[a-z0-9-]+$/.test(a)) {
-      const file = path.join(this.res, 'logos', `${a}.svg`);
+    const [kind, ns, id] = parts;
+    if (kind === 'logo' && /^[a-z0-9-]+$/.test(ns)) {
+      const file = path.join(this.res, 'logos', `${ns}.svg`);
       return fs.existsSync(file) ? { filePath: file, mime: 'image/svg+xml' } : null;
     }
-    if (kind === 'font') {
-      const file = path.join(this.res, 'fonts', `${a}.woff2`);
-      return fs.existsSync(file) ? { filePath: file, mime: 'font/woff2' } : null;
-    }
     if (kind === 'thumb') {
-      const file = await this.thumbFile(a, parts.slice(2).join(':'));
+      const file = await this.thumbFile(ns, parts.slice(2).join(':'));
       return file ? { filePath: file, mime: 'image/jpeg' } : null;
     }
-    if (kind !== 'wp') return null;
-    let src = '';
-    let blur = 0;
-    if (a === 'desktop') {
-      const d = resolveDesktopWallpaper();
-      src = d?.filePath || '';
-      blur = 24;
-    } else if (a === 'builtin') {
-      src = path.join(this.res, 'builtin', `${b}.jpg`);
-    } else if (a === 'vault' || a === 'poster' || a === 'video') {
-      const item = this.vault.get(b);
-      if (!item) return null;
-      const rel = a === 'poster' ? item.previewRel : item.mediaRel || item.previewRel;
-      src = path.join(this.vault.wallpapersDir, item.id, rel || '');
-      if (a === 'video') {
-        const out = await renderVideo(src, this.renderDir, { height: Number(parts[3]) || this.screen.h });
-        return out ? { filePath: out, mime: 'video/mp4' } : fs.existsSync(src) ? { filePath: src, mime: getMimeType(src) } : null;
-      }
+    if (kind !== 'wp' || !id) return null;
+    const base = ns.replace(/-(video|poster)$/, '');
+    const wp = base === 'builtin' ? `builtin:${id}` : base === 'we' ? `we:${id}` : `vault:${id}`;
+    const src = this.wallSource(wp);
+    if (!src) return null;
+    if (ns.endsWith('-video')) {
+      const out = await renderVideo(src.file, this.renderDir, { height: Number(parts[3]) || this.screen.h });
+      return out ? { filePath: out, mime: 'video/mp4' } : { filePath: src.file, mime: getMimeType(src.file) };
     }
-    if (!src || !fs.existsSync(src)) return null;
-    const out = await renderImage(src, this.renderDir, { ...size, blur });
-    if (out) return { filePath: out, mime: 'image/jpeg' };
-    return { filePath: src, mime: getMimeType(src) };
+    const file = ns.endsWith('-poster') ? src.poster || src.file : src.file;
+    const [w, h] = String(parts[3] || '').split('x').map(Number);
+    const out = await renderImage(file, this.renderDir, { width: w || this.screen.w, height: h || this.screen.h, blur: Number(parts[4]) || 0 });
+    return out ? { filePath: out, mime: 'image/jpeg' } : { filePath: file, mime: getMimeType(file) };
   }
 
   async thumbFile(group, id) {
@@ -430,9 +459,14 @@ export class LiveryEngine {
     return item;
   }
 
-  async useWallpaper(value) {
-    if (value.startsWith('we:')) await this.importWe(value.slice(3));
-    return this.applyPatch({ wallpaper: value });
+  /** Applies at once; a scene is extracted in the background (its preview shows until then). */
+  async useWallpaper(value, extra = {}) {
+    const next = this.applyPatch({ ...extra, wallpaper: value });
+    const it = value.startsWith('we:') ? this.we.get(value.slice(3)) : null;
+    if (it?.kind === 'scene' && !this.vaultItemFor(value)) {
+      await this.importWe(it.id).then(() => this.schedulePush()).catch((e) => this.log.warn?.(`scene import ${it.id}: ${e.message}`));
+    }
+    return next;
   }
 
   // ---------- host messages (the corner panel) ----------
@@ -454,7 +488,10 @@ export class LiveryEngine {
         }
         break;
       case 'surfaces':
-        this.emit('surfaces', { platformId: host.platformId, counts: msg.counts, blur: msg.blur });
+        this.emit('surfaces', { platformId: host.platformId, counts: msg.counts, blur: msg.counts?.blur });
+        break;
+      case 'error':
+        this.log.warn?.(`runtime error in ${host.platformId}: ${String(msg.message || '').slice(0, 300)}`);
         break;
       case 'perf':
         if (msg.perf?.degraded && !this.degraded.has(host.platformId)) {
@@ -473,8 +510,9 @@ export class LiveryEngine {
             delete patch.app;
           }
           if (typeof patch.wallpaper === 'string' && patch.wallpaper.startsWith('we:')) {
-            this.useWallpaper(patch.wallpaper).catch((e) => this.notice(e.message, 'error'));
-            delete patch.wallpaper;
+            const { wallpaper, ...rest } = patch;
+            this.useWallpaper(wallpaper, rest).catch((e) => this.notice(e.message, 'error'));
+            break;
           }
           this.applyPatch(patch, { source: `panel:${host.platformId}` });
         }
@@ -511,7 +549,6 @@ export class LiveryEngine {
       if (typeof data === 'string' && seq === up.next) {
         const buf = Buffer.from(data, 'base64');
         up.bytes += buf.length;
-        if (up.bytes > 512 * 1024 * 1024) throw Object.assign(new Error('File too large. Max 512 MB.'), { statusCode: 413 });
         fs.writeSync(up.fd, buf);
         up.next++;
       }
@@ -561,7 +598,7 @@ export class LiveryEngine {
     const hosts = this.hosts.list();
     return (this.platformCache.list.length ? this.platformCache.list : PLATFORM_DEFINITIONS).map((p) => {
       const mine = hosts.filter((h) => h.platformId === p.id);
-      const surfaces = mine.reduce((n, h) => n + (h.surfaces?.total || 0), 0);
+      const surfaces = mine.reduce((n, h) => n + surfaceCount(h.surfaces), 0);
       const enabled = isAppEnabled(cfg, p.id);
       let status = 'not-installed';
       if (!enabled) status = 'paused';
@@ -606,7 +643,6 @@ export class LiveryEngine {
     void this.platforms({ force: true });
     this.kick(10);
     setImmediate(() => this.scanWe(true));
-    this.scheduleDayNight();
     return this;
   }
 
@@ -666,22 +702,6 @@ export class LiveryEngine {
     else this.targetWatchers.delete(ep.port);
   }
 
-  scheduleDayNight() {
-    const now = new Date();
-    const next = new Date(now);
-    const h = now.getHours();
-    if (h < 7) next.setHours(7, 0, 5, 0);
-    else if (h < 19) next.setHours(19, 0, 5, 0);
-    else {
-      next.setDate(next.getDate() + 1);
-      next.setHours(7, 0, 5, 0);
-    }
-    this.later(() => {
-      if (this.config.tweaks.autoDayNight) this.schedulePush();
-      this.scheduleDayNight();
-    }, Math.max(60000, next - now));
-  }
-
   setPower(onBattery) {
     if (this.power.onBattery === Boolean(onBattery)) return;
     this.power.onBattery = Boolean(onBattery);
@@ -708,7 +728,7 @@ export class LiveryEngine {
         blurLayers: h.perf?.blurLayers ?? h.surfaces?.blur ?? null,
         frameMs: h.perf?.frameMs ?? null,
         degraded: this.degraded.has(h.platformId),
-        surfaces: h.surfaces?.total || 0,
+        surfaces: surfaceCount(h.surfaces),
       })),
       power: this.power,
     };
@@ -747,17 +767,18 @@ const EXE_HINTS = {
   chatgpt: ['chatgpt'],
   codex: ['codex', 'chatgpt'],
   claude: ['msedge', 'chrome'],
-  kimi: ['kimi', 'msedge', 'chrome'],
   deepseek: ['deepseek'],
-  ollama: ['ollama'],
   antigravity: ['antigravity'],
-  'antigravity-ide': ['antigravity'],
   opencode: ['opencode'],
-  hermes: ['hermes'],
   cursor: ['cursor'],
-  grok: ['grok'],
-  gemini: ['msedge', 'chrome'],
+  grok: ['grok', 'msedge', 'chrome'],
 };
+
+/** What Studio shows as "surfaces": regions plus cleared containers. */
+function surfaceCount(c) {
+  if (!c) return 0;
+  return ['nav', 'content', 'header', 'composer', 'search', 'clear'].reduce((n, k) => n + (Number(c[k]) || 0), 0);
+}
 
 function exeMatches(platformId, exe) {
   return (EXE_HINTS[platformId] || [platformId]).some((h) => exe.includes(h));
@@ -772,4 +793,4 @@ function viaLabel(p, hosts) {
   return `Desktop · CDP ${port || p.defaultDebugPort || 'auto'}`;
 }
 
-export { THEMES, FONTS };
+export { THEMES };

@@ -73,7 +73,7 @@ function streamToTemp(req, dir, maxBytes) {
     const cl = Number(req.headers['content-length']);
     if (Number.isFinite(cl) && cl > maxBytes) {
       req.resume();
-      reject(httpError(413, 'File too large. Max 512 MB.', 'PAYLOAD_TOO_LARGE'));
+      reject(httpError(413, 'File too large.', 'PAYLOAD_TOO_LARGE'));
       return;
     }
     fs.mkdirSync(dir, { recursive: true });
@@ -91,7 +91,7 @@ function streamToTemp(req, dir, maxBytes) {
     };
     req.on('data', (c) => {
       total += c.length;
-      if (total > maxBytes) fail(httpError(413, 'File too large. Max 512 MB.', 'PAYLOAD_TOO_LARGE'));
+      if (total > maxBytes) fail(httpError(413, 'File too large.', 'PAYLOAD_TOO_LARGE'));
     });
     req.on('aborted', () => fail(httpError(400, 'Upload aborted', 'UPLOAD_ABORTED')));
     ws.on('error', (e) => fail(httpError(500, e.message, 'DISK_ERROR')));

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ChatGPT fixture</title>
+<style>
+  /* Tokens the way ChatGPT and Claude define them: colour tokens and hsl channel tokens, light mode. */
+  :root { --main-surface-primary: #ffffff; --sidebar-surface-primary: #f9f9f9; --sidebar-surface-secondary: #ececec; --text-primary: #0d0d0d; --text-secondary: #5d5d5d; --border-light: rgba(0,0,0,.1); --bg-100: 0 0% 100%; --bg-300: 0 0% 93%; --text-200: 0 0% 30%; --composer-surface: #ffffff; --popover-bg: #ffffff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: var(--main-surface-primary); color: var(--text-primary); }
+  .shell { display: flex; height: 100vh; background: hsl(var(--bg-100)); }
+  .side { width: 260px; height: 100vh; background: var(--sidebar-surface-primary); border-right: 1px solid var(--border-light); display: flex; flex-direction: column; }
+  .side .top { padding: 10px; background: #f3f3f3; }
+  .side .new { display: block; padding: 8px 10px; border-radius: 8px; background: var(--sidebar-surface-secondary); color: inherit; text-decoration: none; }
+  .side .search { margin: 8px 10px; padding: 0 10px; height: 36px; border-radius: 8px; background: #fff; border: 1px solid #ddd; display: flex; align-items: center; }
+  .side .search input { border: 0; background: #fff; width: 100%; font: inherit; }
+  .side .list { flex: 1; overflow: auto; padding: 6px; background: hsl(var(--bg-300)); }
+  .side .list h4 { margin: 12px 8px 4px; font-size: 12px; color: var(--text-secondary); }
+  .side .list a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text-primary); text-decoration: none; }
+  .side .list a[aria-current="page"] { background: #e3e3e3; }
+  .side .foot { padding: 12px; border-top: 1px solid var(--border-light); background: #fafafa; }
+  main { flex: 1; display: flex; flex-direction: column; position: relative; background: var(--main-surface-primary); }
+  header { height: 52px; display: flex; align-items: center; padding: 0 16px; border-bottom: 1px solid var(--border-light); background: rgba(255,255,255,.95); }
+  .thread { flex: 1; overflow: auto; padding: 24px 0 180px; }
+  .col { max-width: 760px; margin: 0 auto; padding: 0 20px; }
+  .user { margin: 18px 0 18px auto; width: fit-content; max-width: 70%; padding: 10px 16px; border-radius: 18px; background: #f4f4f4; }
+  .hard { color: #333; }
+  pre { background: #1e1e1e; color: #e6e6e6; padding: 14px; border-radius: 10px; }
+  .card { padding: 14px; border: 1px solid var(--border-light); border-radius: 12px; background: #fafafa; margin: 14px 0; }
+  .fade { position: absolute; left: 0; right: 0; bottom: 0; height: 200px; background: linear-gradient(transparent, var(--main-surface-primary) 60%); pointer-events: none; }
+  form { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); width: min(760px, 90%); }
+  form > div { background: var(--composer-surface); border: 1px solid #ddd; border-radius: 26px; padding: 12px 14px; box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+  form .inner { background: #fff; padding: 4px; }
+  form textarea { width: 100%; border: 0; resize: none; font: inherit; background: #fff; color: var(--text-primary); }
+  form .bar { display: flex; justify-content: space-between; align-items: center; background: #fff; }
+  form .model { padding: 4px 10px; border-radius: 10px; background: #f0f0f0; }
+  form button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #000; color: #fff; }
+  [role=menu] { position: absolute; top: 56px; right: 16px; width: 220px; padding: 6px; border-radius: 12px; background: var(--popover-bg); box-shadow: 0 8px 30px rgba(0,0,0,.15); color: var(--text-primary); }
+  [role=menu] div { padding: 8px 10px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav class="side" aria-label="Chat history">
+    <div class="top"><a class="new" href="#">✎ New chat</a></div>
+    <div class="search"><input placeholder="Search chats"></div>
+    <div class="list">
+      <h4>Projects</h4>
+      <a href="#">Antigravity UI</a><a href="#" aria-current="page">Project Lego</a><a href="#">Vencord Rust</a><a href="#">discord-rpc-plugin</a>
+      <h4>Recents</h4>
+      <a href="#">Deadlock Gundam</a><a href="#">Video Builder</a><a href="#">OpenCodex</a><a href="#">Project SDU</a>
+    </div>
+    <div class="foot">Settings</div>
+  </nav>
+  <main>
+    <header><strong>ChatGPT 5</strong><span class="hard" style="margin-left:auto">Share</span></header>
+    <div class="thread"><div class="col">
+      <div class="user">Can you make the sidebar glass?</div>
+      <p>Sure. Here is a plan that keeps the text readable over any wallpaper, with <code>inline code</code> and a block:</p>
+      <pre>const untouched = true; // code keeps a readable backing</pre>
+      <div class="card"><span class="hard">A hard-coded card with its own colours.</span></div>
+      <p style="color:#5d5d5d">Secondary text with a hard-coded grey.</p>
+    </div></div>
+    <div class="fade"></div>
+    <form><div><div class="inner"><textarea rows="2" placeholder="Ask anything"></textarea></div><div class="bar"><span class="model">GPT-5 ▾</span><button type="submit" aria-label="Send">↑</button></div></div></form>
+    <div role="menu"><div>Rename</div><div>Archive</div><div>Delete</div></div>
+  </main>
+</div>
+</body>
+</html>

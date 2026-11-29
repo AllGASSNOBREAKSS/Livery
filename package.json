@@ -1,7 +1,7 @@
 {
   "name": "livery",
-  "version": "2.0.0",
-  "description": "Livery: clear glass themes, wallpapers and a corner panel for your AI apps (Claude, ChatGPT, Codex, Kimi, DeepSeek, Ollama, Antigravity and more). Runtime only; never touches app files.",
+  "version": "2.1.0",
+  "description": "Livery: clear glass themes, wallpapers and a corner panel for your AI apps (Antigravity, Claude, ChatGPT and Codex, OpenCode, DeepSeek, Cursor and Grok). Runtime only; never touches app files.",
   "type": "module",
   "license": "GPL-3.0",
   "homepage": "https://github.com/AllGASSNOBREAKSS/prismdeck#readme",

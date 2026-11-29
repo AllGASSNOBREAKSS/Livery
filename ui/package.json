@@ -9,7 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "node --test test/*.test.mjs",
-    "lint:app": "oxlint src/App.tsx src/store.tsx src/views src/lib src/components/corner-panel.tsx src/components/genie.tsx src/components/theme-tile.tsx src/components/welcome.tsx"
+    "lint:app": "oxlint src/App.tsx src/store.tsx src/views src/lib src/components/theme-tile.tsx src/components/welcome.tsx"
   },
   "dependencies": {
     "@ariakit/react": "^0.4.44",

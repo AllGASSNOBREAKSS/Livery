@@ -175,13 +175,16 @@ export class HostManager {
     }
   }
 
-  bootstrapSource(serialized, digest) {
-    return `${this.runtimeSource()}\n;try{window.__LIVERY__&&window.__LIVERY__.applyUpdate(${serialized},${js(digest)})}catch(_){}`;
+  bootstrapSource(serialized, dg) {
+    return `${this.runtimeSource()}
+;try{window.__LIVERY__&&window.__LIVERY__.applyUpdate(${serialized},${js(dg)})}catch(_){}`;
   }
 
   /**
-   * Sends the host its current payload if it changed. With `inject`, (re)installs the runtime and the
-   * on-new-document bootstrap first.
+   * Sends the host whatever part of its payload changed. The payload has three parts with their
+   * own digests: core (CSS, theme, adapter), wall (wallpaper + look) and panel. A wallpaper switch
+   * or a slider move sends only the wall part; nothing is re-injected.
+   * With `inject`, (re)installs the runtime and the on-new-document bootstrap first.
    */
   async push(host, { inject = false, force = false } = {}) {
     const payload = this.payloadFor(host);
@@ -189,29 +192,43 @@ export class HostManager {
       await this.unstyle(host);
       return 'off';
     }
+    const { wall, panel, ...core } = payload;
+    const dg = { c: digestOf(`${this.runtimeVersion}:${js(core)}`), w: digestOf(js(wall)), p: digestOf(js(panel)) };
+    const full = `${dg.c}:${dg.w}:${dg.p}`;
     const serialized = js(payload);
     inject ||= !host.pushedDigest || host.runtimeVersion !== this.runtimeVersion;
-    const digest = digestOf(`${this.runtimeVersion}:${serialized}`);
     const s = host.session;
-    if (host.scriptDigest !== digest) {
+    if (host.scriptDigest !== full) {
       if (host.scriptId) await s.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: host.scriptId }).catch(() => {});
-      const added = await s.send('Page.addScriptToEvaluateOnNewDocument', { source: this.bootstrapSource(serialized, digest) }).catch(() => null);
+      const added = await s.send('Page.addScriptToEvaluateOnNewDocument', { source: this.bootstrapSource(serialized, dg) }).catch(() => null);
       host.scriptId = added?.identifier || null;
-      host.scriptDigest = digest;
+      host.scriptDigest = full;
     }
     if (inject) {
       const state = await this.evaluate(host, `(() => ({ active: Boolean(window.__LIVERY__), v: window.__LIVERY_VERSION__ || null, d: window.__LIVERY__ ? window.__LIVERY__.digest() : null }))()`);
       if (!state?.active || state.v !== this.runtimeVersion) {
-        await this.evaluate(host, `${this.runtimeSource()}\n;window.__LIVERY_VERSION__=${js(this.runtimeVersion)};true`);
-      } else if (state.d === digest && !force) {
-        host.pushedDigest = digest;
-        return 'noop';
+        await this.evaluate(host, `${this.runtimeSource()}
+;window.__LIVERY_VERSION__=${js(this.runtimeVersion)};true`);
+        host.pushedDigest = '';
+      } else {
+        host.pushedDigest = state.d || '';
+        if (state.d === full && !force) {
+          host.runtimeVersion = this.runtimeVersion;
+          return 'noop';
+        }
       }
       host.runtimeVersion = this.runtimeVersion;
     }
-    if (!force && host.pushedDigest === digest) return 'noop';
-    await this.evaluate(host, `window.__LIVERY_VERSION__=${js(this.runtimeVersion)};window.__LIVERY__&&window.__LIVERY__.applyUpdate(${serialized},${js(digest)});true`);
-    host.pushedDigest = digest;
+    if (!force && host.pushedDigest === full) return 'noop';
+    const [pc, pw, pp] = String(host.pushedDigest || '').split(':');
+    if (!force && pc && pc === dg.c) {
+      if (pw !== dg.w) await this.evaluate(host, `window.__LIVERY__&&window.__LIVERY__.applyWall(${js(wall)},${js(dg.w)});true`);
+      if (pp !== dg.p) await this.evaluate(host, `window.__LIVERY__&&window.__LIVERY__.applyPanel(${js(panel)},${js(dg.p)});true`);
+      host.pushedDigest = full;
+      return 'pushed';
+    }
+    await this.evaluate(host, `window.__LIVERY_VERSION__=${js(this.runtimeVersion)};window.__LIVERY__&&window.__LIVERY__.applyUpdate(${serialized},${js(dg)});true`);
+    host.pushedDigest = full;
     return 'pushed';
   }
 
@@ -275,7 +292,7 @@ export class HostManager {
       host.screen = msg.screen || null;
       if (msg.digest !== host.pushedDigest) host.pushedDigest = msg.digest || '';
     }
-    if (msg.type === 'surfaces') { host.surfaces = { ...msg.counts, blur: msg.blur }; }
+    if (msg.type === 'surfaces') host.surfaces = { ...msg.counts };
     if (msg.type === 'perf') {
       host.perf = msg.perf || null;
       if (typeof msg.perf?.degraded === 'boolean') host.degraded = msg.perf.degraded;

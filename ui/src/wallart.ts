@@ -1,4 +1,4 @@
-// Deterministic SVG wallpaper art (stand-ins for Wallpaper Engine previews in the prototype).
+// Deterministic SVG art, used as a local stand-in for built-in background thumbnails.
 function rng(seed: number) {
   let s = seed >>> 0
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32)
@@ -36,19 +36,6 @@ export function wallArt(seed: number, palette: string[], style: "blobs" | "rays"
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`
 }
 
-export type WEItem = {
-  id: string
-  title: string
-  type: "video" | "scene" | "web" | "application"
-  res: string
-  size: string
-  lib: string
-  src: string
-  ok: boolean
-  why?: string
-  tags: string[]
-}
-
 const P = {
   night: ["#05060d", "#3b2bff", "#ff2a6d", "#00e6ff"],
   sunset: ["#1a0612", "#ff6b3d", "#ffd36e", "#b0185b"],
@@ -59,20 +46,6 @@ const P = {
   mono: ["#050505", "#e5e5e5", "#555555", "#9a9a9a"],
   ocean: ["#00101c", "#18c8ff", "#0060a8", "#7dffe0"],
 }
-
-export const WE_ITEMS: WEItem[] = [
-  { id: "2893461017", title: "Rain on Glass 4K", type: "video", res: "3840×2160", size: "212 MB", lib: "D:\\SteamLibrary", src: wallArt(11, P.ice, "blobs"), ok: true, tags: ["4K", "calm"] },
-  { id: "1185467205", title: "Neon Tokyo Drive", type: "video", res: "2560×1440", size: "96 MB", lib: "D:\\SteamLibrary", src: wallArt(7, P.night, "rays"), ok: true, tags: ["city", "neon"] },
-  { id: "2147012345", title: "Golden Hour Dunes", type: "scene", res: "3840×2160", size: "18 MB", lib: "C:\\Program Files (x86)\\Steam", src: wallArt(3, P.sunset, "dunes"), ok: true, tags: ["4K", "warm"] },
-  { id: "3301188420", title: "Monolith Rings", type: "scene", res: "5120×2880", size: "34 MB", lib: "E:\\Games\\Steam", src: wallArt(21, P.gold, "rings"), ok: true, tags: ["5K", "minimal"] },
-  { id: "2764090012", title: "Deep Ocean Particles", type: "video", res: "7680×4320", size: "488 MB", lib: "E:\\Games\\Steam", src: wallArt(5, P.ocean, "blobs"), ok: true, tags: ["8K"] },
-  { id: "2501337009", title: "Emerald Forest Mist", type: "video", res: "3840×2160", size: "160 MB", lib: "D:\\SteamLibrary", src: wallArt(9, P.forest, "dunes"), ok: true, tags: ["4K", "nature"] },
-  { id: "2981112233", title: "Pink Nebula", type: "scene", res: "3840×2160", size: "22 MB", lib: "D:\\SteamLibrary", src: wallArt(13, P.rose, "blobs"), ok: true, tags: ["space"] },
-  { id: "1999000111", title: "Mono Vinyl", type: "scene", res: "2560×1440", size: "9 MB", lib: "C:\\Program Files (x86)\\Steam", src: wallArt(17, P.mono, "rings"), ok: true, tags: ["minimal"] },
-  { id: "3011122233", title: "Interactive Clock", type: "web", res: "HTML", size: "2 MB", lib: "D:\\SteamLibrary", src: wallArt(19, P.night, "rings"), ok: false, why: "Web wallpapers run scripts. They stay sandboxed in Wallpaper Engine and aren't imported into AI apps.", tags: ["web"] },
-  { id: "998877665", title: "Old Pixel Art", type: "video", res: "1280×720", size: "14 MB", lib: "C:\\Program Files (x86)\\Steam", src: wallArt(23, P.sunset, "rays"), ok: false, why: "Below 2560×1440, so it would look blurry stretched across a dashboard.", tags: ["720p"] },
-  { id: "2222333444", title: "Audio Visualizer.exe", type: "application", res: "App", size: "41 MB", lib: "E:\\Games\\Steam", src: wallArt(29, P.night, "blobs"), ok: false, why: "Application wallpapers are programs, not images. They can't be shown inside other apps.", tags: ["app"] },
-]
 
 export const BUILTIN = [
   { id: "b-gold", name: "Gold Dust", src: wallArt(101, P.gold, "blobs") },

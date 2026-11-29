@@ -157,7 +157,7 @@ fn perf_snapshot(app: AppHandle) -> serde_json::Value {
     let cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f32;
     let me = std::process::id();
     let engine_pid = engine(&app).snapshot().pid;
-    let hosts = ["chatgpt", "codex", "claude", "kimi", "deepseek", "ollama app", "antigravity", "opencode", "msedge", "cursor", "hermes"];
+    let hosts = ["chatgpt", "codex", "claude", "deepseek", "antigravity", "opencode", "msedge", "cursor", "grok"];
     let mut out = serde_json::Map::new();
     let mut apps: std::collections::BTreeMap<String, (f32, u64)> = Default::default();
     let mut studio_pids = std::collections::HashSet::from([me]);
@@ -374,10 +374,35 @@ fn schedule_updates(app: AppHandle) {
     });
 }
 
+/// Writes every panic, with its location and a backtrace, to logs/shell-panic.log (and the log
+/// plugin once it is up), so a crash on a user's PC always leaves a trace.
+fn install_panic_hook(log_dir: std::path::PathBuf) {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let bt = std::backtrace::Backtrace::force_capture();
+        let line = format!("[{}] panic: {info}
+{bt}
+", chrono_now());
+        log::error!("panic: {info}");
+        let _ = std::fs::create_dir_all(&log_dir);
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log_dir.join("shell-panic.log")) {
+            use std::io::Write;
+            let _ = f.write_all(line.as_bytes());
+        }
+        default(info);
+    }));
+}
+
+fn chrono_now() -> String {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    format!("unix {secs}")
+}
+
 pub fn run() {
     let hidden = std::env::args().any(|a| a == "--hidden");
     let eng = Engine::new();
     let log_dir = std::env::var("APPDATA").map(|a| std::path::PathBuf::from(a).join("Livery").join("logs")).unwrap_or_default();
+    install_panic_hook(log_dir.clone());
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
