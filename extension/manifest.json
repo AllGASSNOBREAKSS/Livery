@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Livery Companion",
-  "version": "2.3.5",
+  "version": "2.3.6",
   "description": "Live frosted-glass themes, custom image/video wallpapers, and search/prompt bar transparency across ChatGPT, Claude, DeepSeek, OpenCode and Grok.",
   "permissions": [
     "storage"

@@ -128,7 +128,7 @@ function WallGrid({ st, sk, ghost }: { st: PanelState; sk: Skin; ghost?: boolean
   const shown = lines.filter((l) => l.y + CELL >= from && l.y <= to)
   if (!ghost) need(shown.flatMap((l) => (l.items || []).map((b) => b.thumb)))
   if (!lines.length) return <p class="hint" style={{ color: sk.muted }}>No wallpapers yet. Subscribe in Steam Workshop or add images in Livery.</p>
-  return <div class="gbox"><div class="wgrid" style={{ height: `${y}px` }}>
+  return <div class="gbox" onScroll={ghost ? undefined : (e) => setScroll((e.currentTarget as HTMLDivElement).scrollTop)}><div class="wgrid" style={{ height: `${y}px` }}>
     {shown.map((l) => l.head
       ? <div class="ghead" style={{ top: `${l.y}px`, color: sk.muted }}>{l.head}</div>
       : <div class="grow" style={{ top: `${l.y}px` }}>{l.items!.map((b) => {

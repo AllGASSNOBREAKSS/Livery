@@ -1,6 +1,6 @@
 {
   "name": "livery",
-  "version": "2.3.5",
+  "version": "2.3.6",
   "description": "Livery: clear glass themes, wallpapers and a corner panel for your AI apps (Antigravity, Claude, ChatGPT and Codex, OpenCode, DeepSeek, Cursor and Grok). Runtime only; never touches app files.",
   "type": "module",
   "license": "GPL-3.0",

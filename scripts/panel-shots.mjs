@@ -24,6 +24,8 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const debugPort = await freePort();
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: [`--remote-debugging-port=${debugPort}`] });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'livery-ps-'));
+// Reuse the installed Livery's thumbnail index (read-only copy) so Wallpaper Engine thumbnails exist.
+try { const src = path.join(process.env.APPDATA || '', 'Livery', 'cache', 'we', 'meta.json'); fs.mkdirSync(path.join(tmp, 'cache', 'we'), { recursive: true }); fs.copyFileSync(src, path.join(tmp, 'cache', 'we', 'meta.json')); } catch { /* fresh thumbnails */ }
 const engine = new LiveryEngine({ dataDir: tmp, log: { info() {}, warn() {}, error() {} } });
 await engine.scanWe(true);
 const report = {};
@@ -57,11 +59,17 @@ try {
     for (const [i, p] of seq.entries()) { await page.evaluate((v) => window.__LIVERY__.pose(v), p); await page.waitForTimeout(p === 1 ? 220 : 60); await page.screenshot({ path: path.join(dir, String(i).padStart(3, '0') + '.png'), clip: { x: 900, y: 160, width: 500, height: 700 } }) }
   }
   // Wallpaper tab with the real Wallpaper Engine library.
-  await page.evaluate(() => { window.__LIVERY__.pose(1); window.__LIVERY__.panelTab('wallpaper') });
+  await page.evaluate(() => { window.__LIVERY__.pose(0); window.__LIVERY__.togglePanel(); window.__LIVERY__.panelTab('wallpaper') });
   await page.waitForTimeout(2500);
   await page.screenshot({ path: path.join(out, 'wallpaper-tab.png'), clip: { x: 1000, y: 260, width: 400, height: 600 } });
   report.backgrounds = engine.backgroundList().length;
-  await page.evaluate(() => { window.__LIVERY__.panelTab('theme'); window.__LIVERY__.pose(0) });
+  const firstKeys = engine.backgroundList().slice(0, 16).map((b) => b.thumb);
+  report.thumbsLoaded = await page.evaluate((keys) => keys.filter((k) => window.__LIVERY__.hasBlob(k)).length, firstKeys);
+  report.firstKeys = firstKeys.slice(0, 3);
+  // Scroll the wallpaper grid like a user and capture what renders further down.
+  for (const [i, dy] of [[1, 600], [2, 3000], [3, 9000]]) { await page.mouse.move(1180, 560); await page.mouse.wheel(0, dy); await page.waitForTimeout(1800); await page.screenshot({ path: path.join(out, 'wallpaper-scroll-' + i + '.png'), clip: { x: 1000, y: 260, width: 400, height: 600 } }) }
+  await page.evaluate(() => { window.__LIVERY__.panelTab('theme'); window.__LIVERY__.togglePanel() });
+  await page.waitForTimeout(800);
   // Rapid open/close, including reversals mid-flight; collect frame intervals.
   engine.applyPatch({ settings: { look: 'paddock' } });
   await page.waitForTimeout(600);

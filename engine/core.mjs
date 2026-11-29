@@ -20,7 +20,7 @@ import { createWorkshopWatcher, getMimeType, WallpaperVault } from './wallpaper/
 import { WeLibrary } from './wallpaper/we.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '2.3.5';
+export const VERSION = '2.3.6';
 
 /** Where bundled resources live: next to engine.cjs when packaged, the Tauri resources dir in dev. */
 export function resolveResourcesDir() {
