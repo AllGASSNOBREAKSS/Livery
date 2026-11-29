@@ -12,12 +12,12 @@ import { detectAllPlatforms } from './platforms/detector.mjs';
 import { adapterFor } from './platforms/adapters/index.mjs';
 import { PLATFORM_DEFINITIONS } from './platforms/registry.mjs';
 import { averageWallColor, compileSwarmCss, compileThemeCss, runtimeTheme, themeById } from './themes/compiler.mjs';
-import { averageColor, checkWallpaperSize, lumaGrid, probeMedia, readImageSize, renderImage, renderThumb, renderVideo } from './wallpaper/render.mjs';
+import { averageColor, checkWallpaperSize, lumaGrid, probeMedia, readImageSize, renderImage, renderThumb, renderVideo, videoRenderReady } from './wallpaper/render.mjs';
 import { createWorkshopWatcher, getMimeType, WallpaperVault } from './wallpaper/vault.mjs';
 import { WeLibrary } from './wallpaper/we.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '2.2.0';
+export const VERSION = '2.2.1';
 
 /** Where bundled resources live: next to engine.cjs when packaged, the Tauri resources dir in dev. */
 export function resolveResourcesDir() {
@@ -180,11 +180,22 @@ export class LiveryEngine {
     const size = `${this.screen.w}x${this.screen.h}`;
     const battery = this.power.onBattery && this.config.settings.batterySaver;
     const probe = this.probeOf(src.file);
-    const base = { rgb: this.colorOf(src.file, themeWall.rgb), grid: probe.grid, aspect: probe.aspect };
+    // The thumbnail the panel already shows: the runtime fades to it at once while the full file loads.
+    const thumb = this.backgroundList().find((b) => b.id === wp)?.thumb;
+    const base = { rgb: this.colorOf(src.file, themeWall.rgb), grid: probe.grid, aspect: probe.aspect, thumb };
     if (src.kind === 'video') {
+      const posterKey = src.poster ? `wp:${src.ns}-poster:${src.id}:${size}:${this.blurBucket(look)}` : '';
       if (battery || !this.config.motion) {
-        if (!src.poster) return themeWall;
-        return { ...base, kind: 'image', key: `wp:${src.ns}-poster:${src.id}:${size}:${this.blurBucket(look)}`, mime: 'image/jpeg' };
+        if (!posterKey) return themeWall;
+        return { ...base, kind: 'image', key: posterKey, mime: 'image/jpeg' };
+      }
+      // First use of a big video: show its poster now, re-encode in the background, then switch.
+      if (!videoRenderReady(src.file, this.renderDir, { height: this.screen.h })) {
+        if (!this._encoding?.has(src.file)) {
+          (this._encoding ||= new Set()).add(src.file);
+          renderVideo(src.file, this.renderDir, { height: this.screen.h }).finally(() => { this._encoding.delete(src.file); this.schedulePush(); });
+        }
+        if (posterKey) return { ...base, kind: 'image', key: posterKey, mime: 'image/jpeg', preparing: true };
       }
       return { ...base, kind: 'video', key: `wp:${src.ns}-video:${src.id}:${this.screen.h}`, mime: 'video/mp4' };
     }

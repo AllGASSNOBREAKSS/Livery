@@ -107,8 +107,10 @@
   /* Focus rings only for keyboard focus. */
   :focus:not(:focus-visible) { outline: none; }
   :focus-visible { outline: 2px solid var(--lv-focus); outline-offset: 2px; }
-  * { scrollbar-width: none; }
-  *::-webkit-scrollbar { display: none; }
+  /* No scrollbars anywhere in Studio. Wheel, touch and keyboard scrolling still work. */
+  html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
+  html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  html, body { overflow: hidden; }
 }
 
 /* Studio surfaces are opaque and matte (v2.2: no glass in Studio). Kept as names for older markup. */
@@ -131,6 +133,48 @@
 @keyframes slide { 0%, 100% { transform: translate(0, 0) } 50% { transform: translate(-6px, -5px) } }
 @keyframes shimmer { 0%, 100% { opacity: 1 } 50% { opacity: .82 } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important } }
+
+/* Brand glow (title bar mark, wordmark, page titles). Only opacity/transform on small elements, so it stays
+   on the compositor. Livery's own Animations switch turns it off (html[data-motion="off"]); the OS
+   reduced-motion setting does not, at the owner's request. Paused while the window is hidden. */
+@keyframes lv-glow-pulse { 0%, 100% { opacity: .38; transform: scale(.92) } 50% { opacity: .9; transform: scale(1.06) } }
+@keyframes lv-cell-shimmer { 0%, 86%, 100% { opacity: 1 } 90% { opacity: .28 } 94% { opacity: 1 } }
+@keyframes lv-text-pulse { 0%, 100% { opacity: .35 } 50% { opacity: .85 } }
+@keyframes lv-fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes lv-fade-out { from { opacity: 1 } to { opacity: 0 } }
+
+.lv-glow { position: relative; isolation: isolate; }
+.lv-glow::before {
+  content: ""; position: absolute; inset: -45%; z-index: -1; pointer-events: none; border-radius: 9999px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--lv-accent) var(--lv-glow-strength, 42%), transparent), transparent);
+  opacity: .6;
+}
+.lv-glow-text { position: relative; isolation: isolate; text-shadow: 0 0 14px color-mix(in srgb, var(--lv-accent) var(--lv-glow-strength, 42%), transparent); }
+.lv-glow-text::after {
+  /* a soft accent glow behind the letters that breathes with the mark */
+  content: ""; position: absolute; inset: -40% -14%; z-index: -1; pointer-events: none; border-radius: 9999px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--lv-accent) var(--lv-text-halo, 22%), transparent), transparent);
+  opacity: .5;
+}
+.lv-title-glow { text-shadow: 0 0 18px color-mix(in srgb, var(--lv-accent) var(--lv-title-glow, 30%), transparent); }
+html[data-look="swatch"] { --lv-glow-strength: 60%; --lv-text-halo: 34%; --lv-title-glow: 34%; }
+
+/* Running animations. `!important` and a class selector win over the reduced-motion rule above. */
+html:not([data-motion="off"]) .lv-glow::before { animation: lv-glow-pulse 3.6s ease-in-out infinite !important; }
+html:not([data-motion="off"]) .lv-glow-text::after { animation: lv-text-pulse 3.6s ease-in-out infinite !important; }
+html:not([data-motion="off"]) .lv-glow .lv-cell { animation: lv-cell-shimmer 7s linear infinite !important; animation-delay: var(--lv-d, 0s) !important; }
+html[data-motion="off"] .lv-glow::before, html[data-motion="off"] .lv-glow-text::after, html[data-motion="off"] .lv-glow .lv-cell { animation: none !important; }
+html.lv-hidden .lv-glow::before, html.lv-hidden .lv-glow-text::after, html.lv-hidden .lv-glow .lv-cell { animation-play-state: paused !important; }
+
+/* Cross-fading layers for wallpaper and theme changes (opacity only). */
+.lv-fade-layer { position: absolute; inset: 0; }
+html:not([data-motion="off"]) .lv-fade-layer[data-enter] { animation: lv-fade-in 250ms ease-out both !important; }
+html:not([data-motion="off"]) .lv-fade-layer[data-leave] { animation: lv-fade-out 250ms ease-out both !important; }
+.lv-thumb { opacity: 0; transition: opacity 200ms ease-out; }
+.lv-thumb[data-loaded] { opacity: 1; }
+html[data-motion="off"] .lv-thumb { transition: none; }
+/* Long wallpaper grids: off-screen tiles skip layout and paint. */
+.lv-tile { content-visibility: auto; contain-intrinsic-size: auto 120px; }
 /* Fancy Components: Circling Elements */
 @keyframes circling {
   from { transform: rotate(calc(var(--circling-offset) * 1deg)) translate(calc(var(--circling-radius) * 1px)) rotate(calc(var(--circling-offset) * -1deg)); }

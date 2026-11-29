@@ -253,7 +253,7 @@ export function regionRect(r: Region) { const el = regionEls.get(r)?.[0]; return
 
 // ---------------------------------------------------------------- contrast
 
-type Palette = { text: RGB; muted: RGB; shadow: boolean; bg: RGB }
+type Palette = { text: RGB; muted: RGB; shadow: boolean; bg: RGB; worst?: RGB }
 let gridData: Uint8Array | null = null
 let gridKey = ""
 let palettes = new Map<string, Palette>()
@@ -328,7 +328,7 @@ function choose(lumas: number[], glass: boolean, over: { rgb: RGB; alpha: number
     let muted = mix(t, bgOf(avg), 0.22)
     if (contrast(muted, worst) < TARGET) muted = mix(t, bgOf(avg), 0.1)
     if (contrast(muted, worst) < TARGET) muted = t
-    return { palette: { text: t, muted, shadow: which === "light" && !over, bg: bgOf(avg) } as Palette, alpha: a, dim: d }
+    return { palette: { text: t, muted, shadow: which === "light" && !over, bg: bgOf(avg), worst } as Palette, alpha: a, dim: d }
   }
 }
 
@@ -429,7 +429,8 @@ let stats = { clear: 0, ink: 0, keep: 0 }
 const preserveSel = () => (ctx?.adapter.preserve || []).filter(Boolean).join(",")
 
 function regionBg(region: string): RGB {
-  return (palettes.get(region) || palettes.get("content"))?.bg ?? [0, 0, 0]
+  const p = palettes.get(region) || palettes.get("content")
+  return p?.worst ?? p?.bg ?? [0, 0, 0]
 }
 
 /** Code keeps a backing that suits its own text colour: dark text gets a light backing. */
@@ -464,8 +465,9 @@ function visit(el: Element, bg: RGB, region: string, pres: string, local = false
     const blurred = cs.backdropFilter && cs.backdropFilter !== "none"
     if ((c && c[3] > 0.15) || gradient || blurred) {
       const r = rect(el)
-      const small = (r.width <= 48 && r.height <= 48) || (Math.min(r.width, r.height) < 16 && (c?.[3] ?? 1) < 0.35)
-      if (r.width > 24 && r.height > 24 && !small) {
+      const small = r.width <= 48 && r.height <= 48
+      const strip = r.width * r.height > innerWidth * innerHeight * 0.008
+      if ((r.width > 24 && r.height > 24 && !small) || strip) {
         const sticky = cs.position === "sticky" || (cs.position === "fixed" && r.height < innerHeight * 0.5)
         const want = sticky ? "sticky" : ""
         if (el.getAttribute(CLEAR) !== want) el.setAttribute(CLEAR, want)
@@ -475,7 +477,8 @@ function visit(el: Element, bg: RGB, region: string, pres: string, local = false
   }
   if (region !== "composer" && region !== "search" && hasOwnText(el) && !el.closest("pre, code")) {
     const fg = parse(cs.color)
-    if (fg && fg[3] > 0.3 && contrast(fg, bg) < TARGET) {
+    const grey = fg ? Math.max(fg[0], fg[1], fg[2]) - Math.min(fg[0], fg[1], fg[2]) < 28 : false
+    if (fg && fg[3] > 0.3 && contrast(fg, bg) < (grey && !local ? 7 : TARGET)) {
       // Inside a small control that keeps its own fill (a badge, a white icon button), the text must
       // contrast with that fill, not with the region.
       const want = local ? (lum(bg) > 0.3 ? "dark" : "light") : fg[3] < 0.85 ? "muted" : ""
@@ -486,16 +489,17 @@ function visit(el: Element, bg: RGB, region: string, pres: string, local = false
   for (let ch = el.lastElementChild; ch; ch = ch.previousElementSibling) stack.push({ el: ch, bg, region, local })
 }
 
-function step(deadline: { timeRemaining(): number }) {
+const tick = (fn: () => void) => setTimeout(fn, 4) as unknown as number
+function step() {
   idle = 0
   const t0 = performance.now()
   const pres = preserveSel()
   while (stack.length) {
     const job = stack.pop()!
     try { if (job.el.isConnected) visit(job.el, job.bg, job.region, pres, job.local) } catch { /* never throw into the host */ }
-    if (performance.now() - t0 > SLICE_MS || deadline.timeRemaining() <= 1) break
+    if (performance.now() - t0 > SLICE_MS) break
   }
-  if (stack.length) idle = ric(step)
+  if (stack.length) idle = tick(step)
   else report()
 }
 
@@ -514,7 +518,7 @@ export function sweep(roots?: Element[]) {
     const c = r === document.body ? { bg: regionBg("content"), region: "content" } : contextOf(r)
     stack.push({ el: r, ...c })
   }
-  if (!idle && stack.length) idle = ric(step)
+  if (!idle && stack.length) idle = tick(step)
 }
 
 function report() {
@@ -619,7 +623,7 @@ export function updateWall(wall: Wall, look: Look) {
 export function stopTakeover() {
   mo?.disconnect(); themeMo?.disconnect(); mo = themeMo = null
   clearTimeout(debounce); clearTimeout(tokenTimer); clearTimeout(resizeTimer)
-  if (idle) { cic(idle); idle = 0 }
+  if (idle) { clearTimeout(idle); idle = 0 }
   stack = []; queue = []
   document.removeEventListener("visibilitychange", onVisibility)
   removeEventListener("resize", onResize)

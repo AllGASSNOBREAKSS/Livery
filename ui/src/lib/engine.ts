@@ -25,6 +25,10 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown)
   if (!res.ok) throw Error(data.error || `Engine returned ${res.status}`)
   return data
 }
+/** Outside the desktop app (dev, tests) the media key arrives with the first state snapshot. */
+export function adoptMediaKey(key: unknown) {
+  if (info && !info.media && typeof key === 'string' && key) info.media = key
+}
 export function mediaUrl(key: string) {
   return info ? `http://127.0.0.1:${info.port}/api/media/${encodeURIComponent(key)}?k=${encodeURIComponent(info.media)}` : ''
 }
@@ -37,19 +41,52 @@ export async function uploadFile(file: File) {
   if (!res.ok) throw Error(data.error || 'Upload failed')
   return data.item
 }
-export async function subscribe(refresh: () => void, notice: (message: string) => void) {
-  let closed = false, stream: EventSource | null = null
-  const connect = async () => {
-    const next = await discover()
-    stream?.close()
-    if (closed || next.status !== 'ready') return
-    stream = new EventSource(`http://127.0.0.1:${next.port}/api/events?token=${encodeURIComponent(next.token)}`)
-    for (const event of ['config', 'hosts', 'surfaces', 'vault', 'we', 'power']) stream.addEventListener(event, refresh)
-    stream.addEventListener('open-studio', () => { if(isTauri()) void invoke('show_window') })
-    stream.addEventListener('notice', (e) => { try { notice(JSON.parse((e as MessageEvent).data).message) } catch {} })
-    refresh()
+export type EngineEvents = {
+  /** Config changed (Studio, the corner panel or the tray). Cheap: re-read /api/config. */
+  config: () => void
+  /** Anything else (apps, wallpapers, uploads, power). Re-read the full state. */
+  state: () => void
+  notice: (message: string) => void
+}
+
+/**
+ * Live engine events over SSE. Reconnects on its own: EventSource retries a dropped stream, and when it
+ * gives up (or keeps failing, e.g. the engine came back on a new port) this rediscovers the engine and
+ * opens a new stream with backoff. Every (re)connect re-reads the full state so missed events never leave
+ * Studio stale.
+ */
+export async function subscribe(on: EngineEvents) {
+  let closed = false, stream: EventSource | null = null, failures = 0
+  let retry: ReturnType<typeof setTimeout> | undefined
+  const schedule = () => {
+    clearTimeout(retry)
+    if (closed) return
+    const wait = Math.min(500 * 2 ** Math.min(failures, 5), 10000)
+    retry = setTimeout(() => void connect(), wait)
   }
-  const unlisten = isTauri() ? await listen<EngineInfo>('engine', async () => { await connect() }) : () => {}
+  const connect = async () => {
+    clearTimeout(retry)
+    if (closed) return
+    let next: EngineInfo
+    try { next = await discover() } catch { failures++; schedule(); return }
+    stream?.close(); stream = null
+    if (closed) return
+    if (next.status !== 'ready') { failures++; schedule(); return }
+    const es = new EventSource(`http://127.0.0.1:${next.port}/api/events?token=${encodeURIComponent(next.token)}`)
+    stream = es
+    es.addEventListener('config', () => on.config())
+    for (const event of ['hosts', 'surfaces', 'vault', 'we', 'power']) es.addEventListener(event, () => on.state())
+    es.addEventListener('open-studio', () => { if (isTauri()) void invoke('show_window') })
+    es.addEventListener('notice', (e) => { try { on.notice(JSON.parse((e as MessageEvent).data).message) } catch {} })
+    es.onopen = () => { failures = 0; on.config(); on.state() }
+    es.onerror = () => {
+      if (stream !== es) return
+      failures++
+      // CLOSED: the browser gave up. Three failures in a row: the port may have changed. Start over.
+      if (es.readyState === EventSource.CLOSED || failures >= 3) { es.close(); stream = null; schedule() }
+    }
+  }
+  const unlisten = isTauri() ? await listen<EngineInfo>('engine', async () => { failures = 0; await connect() }) : () => {}
   await connect()
-  return () => { closed = true; stream?.close(); unlisten() }
+  return () => { closed = true; clearTimeout(retry); stream?.close(); unlisten() }
 }

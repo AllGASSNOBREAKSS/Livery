@@ -32,6 +32,10 @@ export type Wall = {
   grid?: string
   /** width / height of the wallpaper media */
   aspect?: number
+  /** thumbnail blob key, shown at once while the full file loads */
+  thumb?: string
+  /** a video still being prepared: this is its poster */
+  preparing?: boolean
 }
 
 export type Look = { opacity: number; blur: number; dim: number; backdrop: boolean }

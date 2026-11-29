@@ -133,6 +133,23 @@ export class Genie {
     this.raf = requestAnimationFrame(tick)
   }
 
+  /**
+   * Paints the ghost strips once, invisibly, so the first real open has nothing cold to raster
+   * (the first open used to cost one ~250 ms frame). Called after mount and after the ghost changes.
+   */
+  warm() {
+    if (this.animating() || this.open) return
+    const w = this.wrap.style
+    w.visibility = "visible"
+    this.frame(0.5)
+    w.opacity = "0.001"
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (this.animating() || this.open) return
+      w.visibility = "hidden"
+      this.frame(0)
+    }))
+  }
+
   toggle() { this.run(this.open ? 0 : 1) }
   animating() { return this.p > 0 && this.p < 1 }
 

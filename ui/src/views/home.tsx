@@ -47,7 +47,7 @@ export function HomeView() {
                 <BrandLogo id={a.id} size={14} dim={a.status !== "styled"} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-[13px] font-medium">{a.name}</span>
-                  <span className={cn("truncate text-[11px]", a.status === "needs-relaunch" || a.status === "native-only" ? "text-warn" : "text-dim")}>{appDetail(a, themeById(s.themeFor(a)).name, s.config.backdrop)}</span>
+                  <span className={cn("text-[11px] leading-snug", a.status === "needs-relaunch" || a.status === "native-only" ? "text-warn" : "truncate text-dim")}>{appDetail(a, themeById(s.themeFor(a)).name, s.config.backdrop)}</span>
                 </span>
                 <StatusDot status={a.status} />
               </div>

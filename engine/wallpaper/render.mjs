@@ -124,6 +124,15 @@ export async function renderThumb(src, outDir, width = 480) {
   });
 }
 
+/** True when the re-encoded copy for this source and height already exists (no work needed). */
+export function videoRenderReady(src, outDir, { height = 1440 } = {}) {
+  try {
+    return fs.existsSync(path.join(outDir, `${keyFor(src, { height, v: 3 })}.mp4`));
+  } catch {
+    return false;
+  }
+}
+
 /** H.264, window height, 30 fps, no audio, faststart, ≤2 min, capped bitrate. */
 export async function renderVideo(src, outDir, { height = 1440 } = {}) {
   const ff = findFfmpegPath();

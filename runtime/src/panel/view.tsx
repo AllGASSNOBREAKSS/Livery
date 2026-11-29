@@ -28,7 +28,7 @@ const W = 320, EDGE = 16, ORB = 46
 let host: HTMLDivElement | null = null
 let root: ShadowRoot | null = null
 let current: Payload | null = null
-let api: { toggle(): void; refresh(): void; isOpen(): boolean; busy(): boolean; pose(p: number): void; frames(): number[] } | null = null
+let api: { toggle(): void; refresh(): void; isOpen(): boolean; busy(): boolean; pose(p: number): void; frames(): number[]; tab(t: "theme" | "wallpaper"): void } | null = null
 let working = false
 let workTimer = 0
 
@@ -43,6 +43,8 @@ function patch(v: Record<string, unknown>) {
 export function panelStatus() { return { mounted: !!host?.isConnected, open: api?.isOpen() ?? false, animating: api?.busy() ?? false, frames: api?.frames() ?? [] } }
 /** Test hook: render one exact genie pose (0 closed … 1 open). */
 export function panelPose(p: number) { api?.pose(p) }
+/** Test hook: switch the panel tab. */
+export function panelTab(t: "theme" | "wallpaper") { api?.tab(t) }
 
 export function mountPanel(p: Payload) {
   current = p
@@ -96,6 +98,39 @@ function Thumb({ bg, size }: { bg?: PanelBg; size: string }) {
   return src ? <img class={size} src={src} alt="" /> : <span class={`${size} ph`} />
 }
 
+const COLS = 4, CELL = 44, HEAD = 26
+/**
+ * Every wallpaper (Wallpaper Engine, my images, built-in) as a grid. Only the rows near the visible
+ * part of the scroll area are rendered and only their thumbnails are requested, so ~300 items stay
+ * light. The grid starts below the sliders, so rows are measured from that offset.
+ */
+function WallGrid({ st, sk, ghost }: { st: PanelState; sk: Skin; ghost?: boolean }) {
+  const [scroll, setScroll] = useState(0)
+  const groups = (["we", "upload", "builtin"] as const).map((g) => ({ g, items: st.backgrounds.filter((b) => b.group === g) })).filter((x) => x.items.length)
+  type Line = { y: number; head?: string; items?: PanelBg[] }
+  const lines: Line[] = []
+  let y = 0
+  for (const { g, items } of groups) {
+    lines.push({ y, head: `${GROUP[g]} · ${items.length}` }); y += HEAD
+    for (let i = 0; i < items.length; i += COLS) { lines.push({ y, items: items.slice(i, i + COLS) }); y += CELL }
+  }
+  const from = ghost ? 0 : scroll - 120, to = ghost ? 160 : scroll + 300
+  const shown = lines.filter((l) => l.y + CELL >= from && l.y <= to)
+  if (!ghost) need(shown.flatMap((l) => (l.items || []).map((b) => b.thumb)))
+  if (!lines.length) return <p class="hint" style={{ color: sk.muted }}>No wallpapers yet. Subscribe in Steam Workshop or add images in Livery.</p>
+  return <div class="gbox"><div class="wgrid" style={{ height: `${y}px` }}>
+    {shown.map((l) => l.head
+      ? <div class="ghead" style={{ top: `${l.y}px`, color: sk.muted }}>{l.head}</div>
+      : <div class="grow" style={{ top: `${l.y}px` }}>{l.items!.map((b) => {
+        const on = b.id === st.wallpaper
+        const style = { outline: on ? `2px solid ${sk.accent}` : "none" }
+        return ghost
+          ? <span class="gthumb" style={style}><Thumb bg={b} size="gimg" /></span>
+          : <button class="gthumb" aria-label={b.label} title={b.badge ? `${b.label} · ${b.badge}` : b.label} aria-pressed={on} onClick={() => patch({ wallpaper: b.id, backdrop: true })} style={style}><Thumb bg={b} size="gimg" /></button>
+      })}</div>)}
+  </div></div>
+}
+
 /** Panel body. `ghost` renders a static copy for the genie strips: no focusables, no ids, opaque backing. */
 function Body({ m, ghost = false, close, setTab }: { m: Model; ghost?: boolean; close?: () => void; setTab?: (t: Model["tab"]) => void }) {
   const { st, sk } = m
@@ -103,7 +138,6 @@ function Body({ m, ghost = false, close, setTab }: { m: Model; ghost?: boolean; 
   const att = st.attention
   const status = m.working ? { dot: sk.accent, text: `Applying ${theme.name}…`, pulse: true } : att ? { dot: "#ff8a3d", text: "Needs your attention", pulse: false } : { dot: "#3ddc84", text: `${theme.name} is on`, pulse: false }
   const active = st.backgrounds.find((b) => b.id === st.wallpaper)
-  const grid = [...(active ? [active] : []), ...st.backgrounds.filter((b) => b !== active)].slice(0, 8)
   const logo = blobUrl(`logo:${m.appId}`)
   const tabs = ["theme", "wallpaper"] as const
   const onTabKey = (e: KeyboardEvent) => {
@@ -125,8 +159,8 @@ function Body({ m, ghost = false, close, setTab }: { m: Model; ghost?: boolean; 
   const El = (ghost ? "div" : "button") as "button"
   return <div class="shell lv-blur" style={{ fontFamily: sk.font, color: sk.text, borderRadius: `${sk.radius}px`, background: ghost ? sk.solid : sk.glass, boxShadow: `${sk.edge}, ${sk.shadow}` }}>
     <div class="head">
-      <Mark id={sk.mark} size={22} ink={sk.ink} />
-      <span class="title">Livery</span>
+      <span class="glow" style={{ ["--glow" as string]: sk.accent }}><Mark id={sk.mark} size={22} ink={sk.ink} /></span>
+      <span class="title" style={{ ["--glow" as string]: sk.accent }}>Livery</span>
       <span class="chip" style={{ background: sk.line }}>
         {logo ? <img src={logo} alt="" width={13} height={13} /> : null}
         <span>{st.appName}</span>
@@ -169,12 +203,7 @@ function Body({ m, ghost = false, close, setTab }: { m: Model; ghost?: boolean; 
           <span class="cinfo"><span class="cname">{active ? active.label : `${theme.name} art`}</span><span class="cmeta" style={{ color: sk.muted }}>{active ? `${GROUP[active.group]}${active.badge ? ` · ${active.badge}` : ""}` : "Theme"}</span></span>
           {st.backdrop && active && <span class="playing">Playing</span>}
         </div>
-        <div class="grid">
-          {grid.map((b) => ghost
-            ? <span class="gthumb" style={{ outline: b.id === st.wallpaper ? `2px solid ${sk.accent}` : "none" }}><Thumb bg={b} size="gimg" /></span>
-            : <button class="gthumb" aria-label={b.label} title={b.label} onClick={() => patch({ wallpaper: b.id, backdrop: true })} style={{ outline: b.id === st.wallpaper ? `2px solid ${sk.accent}` : "none" }}><Thumb bg={b} size="gimg" /></button>)}
-          {!grid.length && <span class="hint" style={{ color: sk.muted }}>No wallpapers yet. Add some in Livery.</span>}
-        </div>
+        <WallGrid st={st} sk={sk} ghost={ghost} />
         <Slider sk={sk} ghost={ghost} label="Opacity" k="opacity" value={st.opacity} max={100} unit="%" />
         <Slider sk={sk} ghost={ghost} label="Blur" k="blur" value={st.blur} max={40} unit=" px" />
         <Slider sk={sk} ghost={ghost} label="Dim" k="dim" value={st.dim} max={80} unit="%" />
@@ -199,7 +228,7 @@ function Panel() {
   const model: Model = { st, tab, sk, appId: p.platformId, working }
 
   const geom = (): Geometry => {
-    const h = Math.min(470, innerHeight - 100)
+    const h = Math.min(540, innerHeight - 100)
     const x = left ? EDGE : innerWidth - EDGE - W, y = innerHeight - 74 - h
     const tx = left ? 20 + ORB / 2 : innerWidth - 20 - ORB / 2, ty = innerHeight - 20 - ORB / 2
     return { x, y, w: Math.min(W, innerWidth - 2 * EDGE), h, tx, ty }
@@ -211,7 +240,7 @@ function Panel() {
     if (open) (real.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]"))?.focus({ preventScroll: true })
     else if (!document.hidden) orb.current?.focus({ preventScroll: true })
   }
-  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+  const reduced = () => current?.wall.motion === false
 
   /** The ghost is re-rendered when the panel content changes, never on click. */
   const renderGhost = () => {
@@ -219,6 +248,8 @@ function Panel() {
     if (key === ghostKey.current) return
     ghostKey.current = key
     for (const s of strips.current) { const holder = s.firstElementChild as HTMLElement | null; if (holder) render(<Body m={model} ghost />, holder) }
+    const idle = (globalThis as any).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200))
+    idle(() => genie.current?.warm())
   }
 
   api = {
@@ -228,6 +259,7 @@ function Panel() {
     busy: () => genie.current?.animating() ?? false,
     pose: (v) => genie.current?.pose(v),
     frames: () => genie.current?.lastFrames() ?? [],
+    tab: (t) => setTab(t),
   }
 
   useEffect(() => {
@@ -255,7 +287,7 @@ function Panel() {
   }, [])
 
   useEffect(() => {
-    need([`logo:${p.platformId}`, ...st.backgrounds.slice(0, 9).map((b) => b.thumb), st.backgrounds.find((b) => b.id === st.wallpaper)?.thumb])
+    need([`logo:${p.platformId}`, ...st.backgrounds.slice(0, 12).map((b) => b.thumb), st.backgrounds.find((b) => b.id === st.wallpaper)?.thumb])
     genie.current?.layout()
     renderGhost()
   })
@@ -279,7 +311,7 @@ function Panel() {
 
   const g = geom(), sh = g.h / STRIPS
   const pip = working ? sk.accent : st.attention ? "#ff8a3d" : ""
-  return <div class="wrap">
+  return <div class={st && current?.wall.motion === false ? "wrap still" : "wrap"}>
     <div ref={wrap} class="strips" aria-hidden="true">
       {Array.from({ length: STRIPS }, (_, i) => <div class="strip" ref={(el) => { if (el) strips.current[i] = el }} style={{ left: `${g.x}px`, top: `${g.y + i * sh}px`, width: `${g.w}px`, height: `${sh}px` }}><div class="holder" style={{ top: `${-i * sh}px`, width: `${g.w}px`, height: `${g.h}px` }} /></div>)}
     </div>
@@ -287,7 +319,8 @@ function Panel() {
       <Body m={model} close={() => genie.current?.run(0)} setTab={setTab} />
     </div>
     <button ref={orb} class="orb" style={{ [left ? "left" : "right"]: "20px", bottom: "20px" }} aria-label="Livery" aria-expanded="false" onPointerDown={drag} onClick={() => genie.current?.toggle()}>
-      <Mark id={sk.mark} size={26} ink="#F4F4F2" />
+      <span class="halo" style={{ ["--glow" as string]: sk.accent }} />
+      <span class="glow" style={{ ["--glow" as string]: sk.accent }}><Mark id={sk.mark} size={26} ink="#F4F4F2" /></span>
       {pip && <span class={working ? "pip pulse" : "pip"} style={{ background: pip }} />}
     </button>
   </div>

@@ -16,7 +16,8 @@ import { WallpapersView } from "./wallpapers"
 import { AppsView } from "./apps"
 import { SettingsView } from "./settings"
 import { ActivityEmpty, ActivityIcon, HeaderSlot, PageBoundary, RailBoundary, StatusDot, ago, appDetail, useActivityClock } from "./common"
-import { Thumb } from "./preview"
+import { Crossfade } from "./preview"
+import { thumbSources } from "@/lib/thumbs"
 
 export const NAV: { id: View; label: string; icon: typeof Home }[] = [
   { id: "home", label: "Home", icon: Home },
@@ -122,7 +123,10 @@ function CurrentWallpaperCard() {
   const playing = on && c.motion && bg!.group === "we" && !bg!.still
   return (
     <div className="mt-auto flex items-center gap-3 border-t border-line p-4">
-      <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-[5px]" style={{ background: s.theme.wall }}>{on && <Thumb bg={bg!} />}</span>
+      <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-[5px] bg-black">
+        <Crossfade id={`theme:${s.theme.id}`} background={s.theme.wall} />
+        <Crossfade id={on ? `wall:${bg!.id}:${thumbSources(bg!).src}` : "wall:none"} src={on ? thumbSources(bg!).src : null} fallback={on ? thumbSources(bg!).fallback : undefined} />
+      </span>
       <div className="flex min-w-0 flex-col text-[12.5px]"><span className="truncate">{s.wallpaperName}</span><span className="text-[11px] text-dim">{source}{on ? (playing ? " · playing" : " · on") : ""}</span></div>
     </div>
   )
@@ -134,7 +138,7 @@ function PaddockShell({ look }: { look: Look }) {
   return (
     <div className="relative isolate flex h-full flex-col overflow-hidden bg-canvas text-ink">
       <LookDither look="paddock" animate={s.motion} />
-      <Titlebar><Wordmark look={look} size={20} /><span className="text-[12px] text-dim" data-testid="themed-count">{themedLine(s.themedCount, s.supportedCount)}</span></Titlebar>
+      <Titlebar><Wordmark look={look} size={20} motion={s.motion} /><span className="text-[12px] text-dim" data-testid="themed-count">{themedLine(s.themedCount, s.supportedCount)}</span></Titlebar>
       <div ref={setSlot} className="flex min-h-[78px] shrink-0 items-end px-6 pt-2 pb-4" />
       <div className="flex min-h-0 flex-1 gap-px border-t border-line bg-line">
         <aside className="flex w-[212px] shrink-0 flex-col overflow-y-auto bg-surface">
@@ -196,7 +200,7 @@ function CockpitShell({ look }: { look: Look }) {
   return (
     <div className="relative isolate flex h-full flex-col overflow-hidden bg-canvas text-ink">
       <LookDither look="cockpit" animate={s.motion} />
-      <Titlebar><Wordmark look={look} size={17} /><CockpitChips /></Titlebar>
+      <Titlebar><Wordmark look={look} size={17} motion={s.motion} /><CockpitChips /></Titlebar>
       <div className="flex min-h-0 flex-1 gap-2.5 p-2.5 pt-1">
         <nav aria-label="Pages" className={cn("flex w-[172px] shrink-0 flex-col gap-0.5 p-1.5", panel)}>
           {NAV.map(({ id, label, icon: I }) => {
@@ -209,7 +213,7 @@ function CockpitShell({ look }: { look: Look }) {
             )
           })}
         </nav>
-        <main className="@container flex min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto">
+        <main className="@container flex min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto p-px">
           <OfflineNotice />
           <div ref={setSlot} className={cn("shrink-0 px-4 py-3", panel)} />
           <HeaderSlot.Provider value={slot}>
@@ -225,7 +229,7 @@ function CockpitShell({ look }: { look: Look }) {
               return (
                 <li key={a.id} className="flex items-center gap-2.5 border-t border-line px-3.5 py-2">
                   <BrandLogo id={a.id} size={15} dim={a.status !== "styled"} />
-                  <span className="flex min-w-0 flex-1 flex-col"><span className="text-[12.5px]">{a.name}</span><span className={cn("truncate text-[11px]", warn ? "text-warn" : "text-dim")}>{appDetail(a, themeById(s.themeFor(a)).name, s.config.backdrop)}</span></span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5"><span className="text-[12.5px]">{a.name}</span><span className={cn("text-[11px] leading-snug", warn ? "text-warn" : "truncate text-dim")}>{appDetail(a, themeById(s.themeFor(a)).name, s.config.backdrop)}</span></span>
                   <StatusDot status={a.status} />
                 </li>
               )
@@ -248,7 +252,7 @@ function SwatchShell({ look }: { look: Look }) {
     <div className="relative isolate flex h-full flex-col overflow-hidden bg-canvas text-ink">
       <LookDither look="swatch" animate={s.motion} />
       <Titlebar>
-        <Wordmark look={look} size={18} />
+        <Wordmark look={look} size={18} motion={s.motion} />
         <span className="sr-only" data-testid="themed-count">{themedLine(s.themedCount, s.supportedCount)}</span>
         <nav aria-label="Pages" className="absolute left-1/2 flex -translate-x-1/2 gap-1 rounded-full bg-surface p-1 ring-1 ring-line">
           {NAV.map(({ id, label }) => {
@@ -261,7 +265,7 @@ function SwatchShell({ look }: { look: Look }) {
         </nav>
       </Titlebar>
       <div className="flex min-h-0 flex-1 gap-4 px-4 pb-4">
-        <main className="@container flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto">
+        <main className="@container flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-px">
           <OfflineNotice />
           <div ref={setSlot} className="shrink-0 rounded-[14px] bg-surface px-4 pt-4 pb-3 ring-1 ring-line" />
           <HeaderSlot.Provider value={slot}>

@@ -69,8 +69,29 @@ function fadeOut(old: HTMLElement | null, key: string) {
   a.finished.catch(() => {}).then(() => {
     if (old instanceof HTMLVideoElement) { old.pause(); old.removeAttribute("src"); old.load() }
     old.remove()
-    if (key && key !== mediaKey && key !== pendingKey) revoke(key)
+    // Thumbnails are shared with the corner panel; only full wallpapers are freed.
+    if (key && !key.startsWith("thumb:") && key !== mediaKey && key !== pendingKey) revoke(key)
   })
+}
+
+/** Preloads `url`, then cross-fades it in over the current layer (opacity only, 250 ms). */
+async function swapTo(key: string, url: string, video: boolean) {
+  const p = part
+  if (!p || !root) return
+  const my = ++seq
+  const next = video
+    ? Object.assign(el("video", { class: "lv-media", muted: "", loop: "", playsinline: "", preload: "auto", disablepictureinpicture: "" }) as HTMLVideoElement, { muted: true, src: url })
+    : Object.assign(el("img", { class: "lv-media", alt: "", decoding: "async" }) as HTMLImageElement, { src: url })
+  applyFilter(next)
+  root.insertBefore(next, shade)
+  await ready(next)
+  if (my !== seq || !root) { next.remove(); return }
+  const old = media, oldKey = mediaKey
+  media = next; mediaKey = key
+  next.classList.add("lv-on")
+  next.animate([{ opacity: 0 }, { opacity: String(p.look.opacity) }], { duration: 250, easing: "linear" })
+  syncVideo()
+  fadeOut(old, oldKey)
 }
 
 async function setMedia() {
@@ -80,29 +101,21 @@ async function setMedia() {
   const key = p.look.backdrop && w.kind !== "theme" && w.key ? w.key : ""
   if (!key) {
     pendingKey = ""
+    seq++
     const old = media, oldKey = mediaKey
     media = null; mediaKey = ""
     fadeOut(old, oldKey)
     return
   }
   if (key === mediaKey && media) { applyFilter(media); syncVideo(); return }
-  const url = blobUrl(key)
   pendingKey = key
-  if (!url) { need([key]); return }
-  const my = ++seq
-  const next = w.kind === "video"
-    ? Object.assign(el("video", { class: "lv-media", muted: "", loop: "", playsinline: "", preload: "auto", disablepictureinpicture: "" }) as HTMLVideoElement, { muted: true, src: url })
-    : Object.assign(el("img", { class: "lv-media", alt: "", decoding: "async" }) as HTMLImageElement, { src: url })
-  applyFilter(next)
-  root.insertBefore(next, shade)
-  await ready(next)
-  if (my !== seq || pendingKey !== key || !root) { next.remove(); return }
-  const old = media, oldKey = mediaKey
-  media = next; mediaKey = key; pendingKey = ""
-  next.classList.add("lv-on")
-  next.animate([{ opacity: 0 }, { opacity: String(p.look.opacity) }], { duration: 250, easing: "linear" })
-  syncVideo()
-  fadeOut(old, oldKey)
+  const url = blobUrl(key)
+  if (url) { pendingKey = ""; await swapTo(key, url, w.kind === "video"); return }
+  need([key])
+  // Zero-wait switch: fade to the thumbnail the panel already has; the full file follows.
+  const thumb = w.thumb && blobUrl(w.thumb)
+  if (w.thumb && !thumb) need([w.thumb])
+  if (thumb && mediaKey !== w.thumb) await swapTo(w.thumb!, thumb, false)
 }
 
 function onVisibility() { syncVideo() }
@@ -111,7 +124,7 @@ export function applyWall(p: WallPart) {
   part = p
   ensureRoot()
   if (!offBlob) {
-    offBlob = onBlob((key) => { if (key === pendingKey) void setMedia() })
+    offBlob = onBlob((key) => { if (key === pendingKey || (pendingKey && key === part?.wall.thumb)) void setMedia() })
     document.addEventListener("visibilitychange", onVisibility)
   }
   void setMedia()

@@ -1,7 +1,7 @@
 import { respond, send } from "./bridge"
 import { blobBegin, blobChunk, blobEnd, blobMissing, hasBlob, revokeAll } from "./blobs"
 import { applyWall, removeLayers, setFx, wallStatus } from "./layers"
-import { mountPanel, panelPose, panelStatus, togglePanel, unmountPanel, updatePanel } from "./panel/mount"
+import { mountPanel, panelPose, panelStatus, panelTab, togglePanel, unmountPanel, updatePanel } from "./panel/mount"
 import { resetDegraded, startPerf, stopPerf } from "./perf"
 import { rescan, startTakeover, stopTakeover, takeoverStatus, updateWall } from "./takeover"
 import type { PanelState, Payload, WallPart } from "./types"
@@ -32,6 +32,8 @@ type Api = {
   togglePanel(): boolean
   /** test hook: render one exact genie pose, 0 closed … 1 open */
   pose(p: number): void
+  /** test hook: switch the panel tab */
+  panelTab(t: "theme" | "wallpaper"): void
   rescan(): void
   status(): Record<string, unknown>
 }
@@ -187,6 +189,7 @@ function boot() {
     respond: safe(respond),
     togglePanel: safe(() => togglePanel(), false),
     pose: safe((v: number) => panelPose(v)),
+    panelTab: safe((t: "theme" | "wallpaper") => panelTab(t)),
     rescan: safe(rescan),
     status: safe((): Record<string, unknown> => ({
       digest: api.digest(),

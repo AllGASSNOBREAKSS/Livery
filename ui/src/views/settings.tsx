@@ -103,7 +103,8 @@ export function SettingsView() {
           </div>
         </Panel>
         <Panel title="Browser companion">
-          <Button variant="outline" className="rounded-[6px]" onClick={async () => { try { const r = await api("/api/extension/key"); setPair(`${r.port}:${r.key}`) } catch (e) { toast.error(`Could not get a pairing code: ${(e as Error).message}`) } }}>Show pairing code</Button>
+          <p className="text-[12.5px] leading-relaxed text-dim">Theme Claude and other AI sites in Edge or Chrome. Add Livery Companion to your browser, then paste the pairing code into it.</p>
+          <Button variant="outline" className="self-start rounded-[6px]" onClick={async () => { try { const r = await api("/api/extension/key"); setPair(`${r.port}:${r.key}`) } catch (e) { toast.error(`Could not get a pairing code: ${(e as Error).message}`) } }}>Show pairing code</Button>
           {pair && <><code className="break-all text-xs select-all">{pair}</code><p className="text-xs text-dim">Paste this code into Livery Companion. Keep it private.</p></>}
         </Panel>
         <Panel title="Shortcuts">

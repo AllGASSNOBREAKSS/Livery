@@ -4,7 +4,7 @@
  */
 const [port, expression] = process.argv.slice(2);
 const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-const t = list.find((x) => x.type === 'page' && !x.url.startsWith('devtools:'));
+const t = list.find((x) => x.type === 'page' && !/^(devtools|data|about):/.test(x.url));
 const ws = new WebSocket(t.webSocketDebuggerUrl);
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
 ws.onmessage = (e) => {

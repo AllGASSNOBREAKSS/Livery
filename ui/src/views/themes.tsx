@@ -57,7 +57,7 @@ function CockpitThemes() {
       <div className="flex min-h-[300px] flex-1 overflow-hidden rounded-[8px] ring-1 ring-line">
         <LivePreview className="flex-1" />
       </div>
-      <div className="grid grid-cols-7 gap-2.5">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-2.5">
         {THEMES.map((t) => {
           const on = t.id === s.themeId
           return (

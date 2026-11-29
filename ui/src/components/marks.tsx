@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from "motion/react"
-import { useId } from "react"
+import { useId, type CSSProperties } from "react"
 
 // Ported from the approved previews (src/previews/marks.tsx). Keep the cell rule strict: a cell is drawn
 // only when its whole square lies inside the shape.
@@ -29,6 +29,10 @@ function cells(n: number, inside: (x: number, y: number, s: number) => boolean, 
   return out
 }
 
+/** Diagonal shimmer: each full-size cell gets a delay by its position, so a soft wave crosses the mark
+ * from the top-left (the CSS only animates cells inside a `.lv-glow` wrapper). */
+const wave = (c: Cell): CSSProperties => ({ ["--lv-d" as string]: `${(((c.x + c.y) / 128) * 0.9).toFixed(2)}s` })
+
 const inCircle = (cx: number, cy: number, r: number) => (x: number, y: number, s: number) =>
   [[x, y], [x + s, y], [x, y + s], [x + s, y + s]].every(([a, b]) => Math.hypot(a - cx, b - cy) <= r)
 
@@ -49,7 +53,7 @@ export function Mark({ id, size = 40, ink = "#F4F4F2", hot = "#F5C400", mono = f
     return (
       <svg {...vb} aria-label="Livery">
         <circle cx="32" cy="32" r="28" fill="none" stroke={ink} strokeWidth={tray ? 5 : 3.5} />
-        {list.map((c, k) => <rect key={k} x={c.x} y={c.y} width={c.s} height={c.s} rx={tray ? 0.8 : 0.9} fill={c.hot ? H : ink} />)}
+        {list.map((c, k) => <rect key={k} className={tray ? undefined : "lv-cell"} style={tray ? undefined : wave(c)} x={c.x} y={c.y} width={c.s} height={c.s} rx={tray ? 0.8 : 0.9} fill={c.hot ? H : ink} />)}
       </svg>
     )
   }
@@ -67,7 +71,7 @@ export function Mark({ id, size = 40, ink = "#F4F4F2", hot = "#F5C400", mono = f
     const list = cells(12, inBand, (x, y) => 0.42 + 0.7 * lit(x, y), { x: 2, y: 2, w: 60 }).map((c) => ({ ...c, hot: lit(c.x + c.s / 2, c.y + c.s / 2) > 0.72 }))
     return (
       <svg {...vb} aria-label="Livery">
-        {list.map((c, k) => <rect key={k} x={c.x} y={c.y} width={c.s} height={c.s} rx="0.8" fill={c.hot ? H : ink} />)}
+        {list.map((c, k) => <rect key={k} className="lv-cell" style={wave(c)} x={c.x} y={c.y} width={c.s} height={c.s} rx="0.8" fill={c.hot ? H : ink} />)}
         <circle cx="32" cy="32" r="8" fill={ink} />
       </svg>
     )
@@ -79,16 +83,21 @@ export function Mark({ id, size = 40, ink = "#F4F4F2", hot = "#F5C400", mono = f
     <svg {...vb} aria-label="Livery">
       <defs><clipPath id={`c${uid}`}><rect x="6" y="6" width="52" height="52" rx="13" /></clipPath></defs>
       <rect x="6" y="6" width="52" height="52" rx="13" fill="none" stroke={ink} strokeWidth={tray ? 5 : 3.5} />
-      <g clipPath={`url(#c${uid})`}>{list.map((c, k) => <rect key={k} x={c.x} y={c.y} width={c.s} height={c.s} rx="0.9" fill={c.hot ? H : ink} />)}</g>
+      <g clipPath={`url(#c${uid})`}>{list.map((c, k) => <rect key={k} className={tray ? undefined : "lv-cell"} style={tray ? undefined : wave(c)} x={c.x} y={c.y} width={c.s} height={c.s} rx="0.9" fill={c.hot ? H : ink} />)}</g>
     </svg>
   )
 }
 
-/** The in-app mark: a single 3D turn on mount and on hover (rotateY), static when reduced motion is on. */
-export function Mark3D({ id, size = 40, ink, hot, play = 0 }: { id: MarkId; size?: number; ink?: string; hot?: string; play?: number }) {
-  const reduce = useReducedMotion()
+/**
+ * The in-app mark: a single 3D turn on mount and on hover (rotateY). `motion` is Livery's own Animations
+ * switch (default: follow the OS reduced-motion setting). `glow` adds the soft accent glow that breathes and
+ * the shimmer across the dither cells (CSS in index.css, off when Animations is off).
+ */
+export function Mark3D({ id, size = 40, ink, hot, play = 0, motion: allow, glow = false }: { id: MarkId; size?: number; ink?: string; hot?: string; play?: number; motion?: boolean; glow?: boolean }) {
+  const osReduce = useReducedMotion()
+  const reduce = allow === undefined ? osReduce : !allow
   return (
-    <span style={{ perspective: 400, display: "inline-grid", placeItems: "center" }}>
+    <span className={glow ? "lv-glow" : undefined} data-testid={glow ? "mark-glow" : undefined} style={{ perspective: 400, display: "inline-grid", placeItems: "center" }}>
       <motion.span key={play} style={{ display: "inline-grid", transformStyle: "preserve-3d" }}
         initial={reduce ? false : { rotateY: -180, rotateX: 12, scale: 0.9 }}
         animate={{ rotateY: 0, rotateX: 0, scale: 1 }}

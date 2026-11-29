@@ -19,7 +19,7 @@ export function PageHeader({ title, children, right }: { title: string; children
   const node = (
     <div className={cn("flex w-full items-end justify-between gap-6", s.look === "cockpit" && "items-center")}>
       <div className="flex min-w-0 flex-col">
-        <h1 className="leading-[0.95]" style={{ ...look.display, fontSize: size }}>{title}</h1>
+        <h1 className="lv-title-glow leading-[0.95]" data-testid="page-title" style={{ ...look.display, fontSize: size }}>{title}</h1>
         {children && <p className={cn("mt-1.5 text-[13px] text-dim", s.look === "paddock" ? "max-w-[520px]" : "max-w-[640px]")}>{children}</p>}
       </div>
       {right && <div className="flex shrink-0 items-center gap-2">{right}</div>}
@@ -75,7 +75,7 @@ export function appDetail(a: AppState, themeName: string, wallpaperOn: boolean) 
     case "styled": return `${themeName}${wallpaperOn ? " · wallpaper on" : ""}`
     case "scanning": return `Applying ${themeName}`
     case "needs-relaunch": return "Needs a restart"
-    case "native-only": return "Needs the Livery window"
+    case "native-only": return a.id === "claude" ? "Use Claude in your browser (Livery Companion)" : "Can't be themed in the app"
     case "paused": return "Off"
     case "not-installed": return "Not installed"
     case "running": return "Open"

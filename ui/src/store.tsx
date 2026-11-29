@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState, useEffect, useRef, useCallback, type ReactNode } from "react"
 import { toast } from "sonner"
-import { api, discover, mediaUrl, subscribe } from "@/lib/engine"
+import { adoptMediaKey, api, discover, mediaUrl, subscribe } from "@/lib/engine"
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import type { LogoId, NameId } from "@/brand"
 import { themeById, type Theme } from "@/themes"
@@ -68,16 +68,60 @@ export type Activity = { id: number; app: string; text: string; at: number; warn
 
 const ATTENTION: AppStatus[] = ["needs-relaunch", "native-only"]
 
+/** Activity line for an app whose desktop build refuses themes: what to do instead. */
+function nativeOnlyNote(a: Pick<AppState, "id" | "name">) {
+  if (a.id === "claude") return "Claude's desktop app blocks themes. Use Claude in your browser with Livery Companion (Settings → Browser companion)."
+  return `${a.name} blocks themes in this version. Update ${a.name}, then press Look for apps on the Apps page.`
+}
+
 /** What changed for an app between two snapshots, in plain words, or null when nothing worth saying did. */
 function describeChange(prev: AppState | undefined, next: AppState, themeName: string): Omit<Activity, "id" | "at"> | null {
   if (!prev || prev.status === next.status) return null
   if (next.status === "styled") return { app: next.id, text: `${themeName} applied` }
   if (next.status === "scanning") return { app: next.id, text: `Applying ${themeName}` }
   if (next.status === "needs-relaunch") return { app: next.id, text: `${next.name} needs a restart to be themed. Restart it from Apps.`, warn: true }
-  if (next.status === "native-only") return { app: next.id, text: `${next.name} blocks themes. Open it from the Apps page.`, warn: true }
+  if (next.status === "native-only") return { app: next.id, text: nativeOnlyNote(next), warn: true }
   if (prev.status === "styled" && (next.status === "not-running" || next.status === "installed")) return { app: next.id, text: `${next.name} closed` }
   if (next.status === "paused") return { app: next.id, text: `Turned off for ${next.name}` }
   return null
+}
+
+/** Longest wait between a change in Studio and the engine hearing about it (sliders included). */
+const WRITE_MS = 90
+
+function mergeConfig(a: any, b: any) {
+  return {
+    ...a, ...b,
+    ...(b.settings ? { settings: { ...a.settings, ...b.settings } } : {}),
+    ...(b.perApp ? { perApp: Object.fromEntries([...new Set([...Object.keys(a.perApp || {}), ...Object.keys(b.perApp)])].map((id) => [id, { ...a.perApp?.[id], ...b.perApp[id] }])) } : {}),
+  }
+}
+
+/** Leaf paths of a config patch: `settings` and `perApp.<id>` merge key by key, everything else is a value. */
+function flatten(p: Record<string, any>): [string[], unknown][] {
+  const out: [string[], unknown][] = []
+  for (const [k, v] of Object.entries(p)) {
+    if (k === "settings" && v && typeof v === "object") for (const [sk, sv] of Object.entries(v)) out.push([[k, sk], sv])
+    else if (k === "perApp" && v && typeof v === "object") for (const [id, o] of Object.entries(v as Record<string, any>)) for (const [ok, ov] of Object.entries(o || {})) out.push([[k, id, ok], ov])
+    else out.push([[k], v])
+  }
+  return out
+}
+
+function setPath<T extends Record<string, any>>(obj: T, path: string[], value: unknown): T {
+  if (path.length === 1) return { ...obj, [path[0]]: value }
+  const [head, ...rest] = path
+  return { ...obj, [head]: setPath({ ...(obj[head] || {}) }, rest, value) }
+}
+
+function hasPath(obj: any, path: string[]) {
+  let o = obj
+  for (const k of path) { if (!o || typeof o !== "object" || !Object.hasOwn(o, k)) return false; o = o[k] }
+  return true
+}
+
+function sameJson(a: unknown, b: unknown) {
+  try { return JSON.stringify(a) === JSON.stringify(b) } catch { return false }
 }
 
 type Store = {
@@ -100,6 +144,8 @@ type Store = {
   themedCount: number; supportedCount: number
   /** Effective theme id for an app (its own, or the global one). */
   themeFor: (a: AppState) => string
+  /** The app's own theme choice, or "global". */
+  appThemeId: (a: AppState) => string
   /** Name of what is behind the apps right now. */
   wallpaperName: string
 }
@@ -127,73 +173,138 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const now = Date.now()
     setActivity((a) => [...items.map((x) => ({ ...x, id: ++activitySeq.current, at: now })), ...a].slice(0, 30))
   }, [])
+  // ---- config sync ------------------------------------------------------------------------------
+  // Every user action changes `cfg` in the same frame (optimistic). The write goes to the engine at most
+  // every WRITE_MS. Until the engine acknowledges it, the optimistic value is laid over anything the engine
+  // reports, so an echo of an older state (our own write in flight, or a poll that started before it) never
+  // makes a control jump back. Changes made elsewhere (the corner panel, the tray) arrive as SSE `config`
+  // events and show at once for every key Studio is not writing right now.
   const pending = useRef<Record<string, any>>({})
+  const optimistic = useRef(new Map<string, { path: string[]; value: unknown; seq: number }>())
+  const seq = useRef(0)
+  const writeGen = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const saving = useRef(false)
   const refreshing = useRef(false)
-  const revision = useRef(0)
+  const refreshAgain = useRef(false)
+  const remember = useCallback((p: Record<string, any>) => {
+    const n = ++seq.current
+    for (const [path, value] of flatten(p)) optimistic.current.set(path.join("."), { path, value, seq: n })
+  }, [])
+  /** The engine's config with every unconfirmed local change laid over it. */
+  const applyServer = useCallback((server: any) => {
+    let next: Config = { ...DEFAULT_CONFIG, ...server, settings: { ...server?.settings }, perApp: { ...server?.perApp } }
+    for (const { path, value } of optimistic.current.values()) next = setPath(next, path, value)
+    setCfg((c) => (sameJson(c, next) ? c : next))
+  }, [])
   const refresh = useCallback(async () => {
-    if (refreshing.current) return
+    if (refreshing.current) { refreshAgain.current = true; return }
     refreshing.current = true
-    const requestedRevision = revision.current
     try {
-      const state = await api("/api/state")
-      setOnline(true); setError("")
-      if (requestedRevision === revision.current && !saving.current && !Object.keys(pending.current).length) setCfg({ ...DEFAULT_CONFIG, ...state.config, settings: { ...state.config?.settings } })
-      const nextApps: AppState[] = (state.apps || []).filter((a: AppState) => (SUPPORTED_APPS as readonly string[]).includes(a.id))
-      updateApps(nextApps)
-      const global = state.config?.themeId
-      if (prevApps.current) {
-        const changes = nextApps.map((a) => describeChange(prevApps.current!.get(a.id), a, themeById(a.theme && a.theme !== "global" ? a.theme : global).name)).filter(Boolean) as Omit<Activity, "id" | "at">[]
-        pushActivity(changes)
-      } else {
-        // First snapshot: say what needs the user, so the feed is useful from the start.
-        pushActivity(nextApps.filter((a) => ATTENTION.includes(a.status)).map((a) => describeChange({ ...a, status: "installed" }, a, "")!).filter(Boolean))
-      }
-      prevApps.current = new Map(nextApps.map((a) => [a.id, a]))
-      // Studio's look: this Studio's saved choice wins; otherwise adopt the engine's.
-      const engineLook = state.config?.settings?.look
-      if (!lookSynced.current) {
-        lookSynced.current = true
-        const saved = readSavedLook()
-        if (!saved && isLook(engineLook)) setLookState(engineLook)
-        else if (saved && engineLook !== saved) void api("/api/config", "PATCH", { settings: { look: saved } }).catch(() => {})
-      }
-      setWe(state.we || { items: [], stats: {} })
-      setBackgrounds(backgroundsFrom(state))
-      updateUploads((state.uploads || []).map((u: any) => ({ id: u.id, name: u.name, url: mediaUrl(`thumb:vault:${u.id}`), w: u.width, h: u.height, video: u.kind === "video" })))
-      let shell = null
-      if (isTauri()) shell = await invoke("perf_snapshot").catch(() => null)
-      setPerf({ ...state.perf, shell })
+      do {
+        refreshAgain.current = false
+        const gen = writeGen.current
+        const state = await api("/api/state")
+        setOnline(true); setError("")
+        adoptMediaKey(state.mediaKey)
+        if (gen === writeGen.current) applyServer(state.config)
+        const nextApps: AppState[] = (state.apps || []).filter((a: AppState) => (SUPPORTED_APPS as readonly string[]).includes(a.id))
+        updateApps((prev) => (sameJson(prev, nextApps) ? prev : nextApps))
+        const global = state.config?.themeId
+        if (prevApps.current) {
+          const changes = nextApps.map((a) => describeChange(prevApps.current!.get(a.id), a, themeById(a.theme && a.theme !== "global" ? a.theme : global).name)).filter(Boolean) as Omit<Activity, "id" | "at">[]
+          pushActivity(changes)
+        } else {
+          // First snapshot: say what needs the user, so the feed is useful from the start.
+          pushActivity(nextApps.filter((a) => ATTENTION.includes(a.status)).map((a) => describeChange({ ...a, status: "installed" }, a, "")!).filter(Boolean))
+        }
+        prevApps.current = new Map(nextApps.map((a) => [a.id, a]))
+        // Studio's look: this Studio's saved choice wins; otherwise adopt the engine's.
+        const engineLook = state.config?.settings?.look
+        if (!lookSynced.current) {
+          lookSynced.current = true
+          const saved = readSavedLook()
+          if (!saved && isLook(engineLook)) setLookState(engineLook)
+          else if (saved && engineLook !== saved) void api("/api/config", "PATCH", { settings: { look: saved } }).catch(() => {})
+        }
+        const nextWe = state.we || { items: [], stats: {} }
+        setWe((prev: any) => (sameJson(prev, nextWe) ? prev : nextWe))
+        const nextBgs = backgroundsFrom(state)
+        // Same list, same array: the wallpaper grid (hundreds of tiles) does not re-render on every poll.
+        setBackgrounds((prev) => (sameJson(prev, nextBgs) ? prev : nextBgs))
+        const nextUploads: Upload[] = (state.uploads || []).map((u: any) => ({ id: u.id, name: u.name, url: mediaUrl(`thumb:vault:${u.id}`), w: u.width, h: u.height, video: u.kind === "video" }))
+        updateUploads((prev) => (sameJson(prev, nextUploads) ? prev : nextUploads))
+        let shell = null
+        if (isTauri()) shell = await invoke("perf_snapshot").catch(() => null)
+        setPerf({ ...state.perf, shell })
+      } while (refreshAgain.current)
     } catch (e) { setOnline(false); setError(String((e as Error).message)) }
     finally { refreshing.current = false }
-  }, [pushActivity])
+  }, [pushActivity, applyServer])
+  // Config only: cheap, used for every SSE `config` event so corner-panel changes show within a frame or two.
+  const pulling = useRef(false)
+  const pullAgain = useRef(false)
+  const pullConfig = useCallback(async () => {
+    if (pulling.current) { pullAgain.current = true; return }
+    pulling.current = true
+    try {
+      do {
+        pullAgain.current = false
+        const gen = writeGen.current
+        const c = await api("/api/config")
+        setOnline(true); setError("")
+        // An acknowledgement landed while this was in flight: it carried a config at least as new.
+        if (gen === writeGen.current) applyServer(c)
+      } while (pullAgain.current)
+    } catch { /* the poll and the SSE reconnect report being offline */ }
+    finally { pulling.current = false }
+  }, [applyServer])
   const flushRef = useRef<() => Promise<void>>(async () => {})
   const flush = useCallback(async () => {
+    timer.current = undefined
     if (saving.current || !Object.keys(pending.current).length) return
-    const body = pending.current; pending.current = {}; saving.current = true
-    try { await api("/api/config", "PATCH", body) }
+    const body = pending.current, sentSeq = seq.current
+    pending.current = {}; saving.current = true
+    let ack: any = null
+    try { ack = await api("/api/config", "PATCH", body) }
     catch (e) { toast.error(`Could not save: ${(e as Error).message}`) }
-    finally { saving.current = false; if (Object.keys(pending.current).length) timer.current = setTimeout(() => void flushRef.current(), 150); else void refresh() }
-  }, [refresh])
+    finally {
+      saving.current = false
+      // Everything up to this write is now the engine's to report (or was refused: show the engine's value).
+      for (const [k, o] of optimistic.current) if (o.seq <= sentSeq && !hasPath(pending.current, o.path)) optimistic.current.delete(k)
+      writeGen.current++
+      if (ack && typeof ack === "object" && "themeId" in ack) applyServer(ack)
+      else void pullConfig()
+      if (Object.keys(pending.current).length) void flushRef.current()
+      else void refresh()
+    }
+  }, [refresh, pullConfig, applyServer])
   useEffect(() => { flushRef.current = flush }, [flush])
+  /** Network writes are throttled to one every WRITE_MS, so a dragged slider stays live in the corner panel too. */
+  const queueWrite = useCallback(() => {
+    if (timer.current === undefined) timer.current = setTimeout(() => void flushRef.current(), WRITE_MS)
+  }, [])
   const patch = useCallback((p: Record<string, any>) => {
-    revision.current++
-    const merge = (a: any, b: any) => ({
-      ...a, ...b,
-      ...(b.settings ? { settings: { ...a.settings, ...b.settings } } : {}),
-      ...(b.perApp ? { perApp: Object.fromEntries([...new Set([...Object.keys(a.perApp || {}), ...Object.keys(b.perApp)])].map((id) => [id, { ...a.perApp?.[id], ...b.perApp[id] }])) } : {}),
-    })
-    setCfg((c) => merge(c, p)); pending.current = merge(pending.current, p)
-    clearTimeout(timer.current); timer.current = setTimeout(flush, 150)
-  }, [flush])
+    remember(p)
+    setCfg((c) => mergeConfig(c, p)); pending.current = mergeConfig(pending.current, p)
+    queueWrite()
+  }, [remember, queueWrite])
   useEffect(() => {
     let disposed = false, off: (() => void) | undefined, tick: ReturnType<typeof setTimeout>
-    void subscribe(() => void refresh(), (m) => { toast(m); pushActivity([{ app: "livery", text: m }]) }).then((fn) => { if (disposed) fn(); else off = fn }).catch((e) => setError(e.message))
+    let stateTimer: ReturnType<typeof setTimeout> | undefined
+    const soon = () => { clearTimeout(stateTimer); stateTimer = setTimeout(() => void refresh(), 120) }
+    void subscribe({
+      config: () => { void pullConfig(); soon() },
+      state: soon,
+      notice: (m) => { toast(m); pushActivity([{ app: "livery", text: m }]) },
+    }).then((fn) => { if (disposed) fn(); else off = fn }).catch((e) => setError(e.message))
     const poll = async () => { if (!document.hidden) await refresh(); if (!disposed) tick = setTimeout(poll, 5000) }
     tick = setTimeout(poll, 5000)
-    return () => { disposed = true; off?.(); clearTimeout(tick); clearTimeout(timer.current) }
-  }, [refresh, pushActivity])
+    // Back from the tray or another window: catch up at once.
+    const wake = () => { if (!document.hidden) void refresh() }
+    document.addEventListener("visibilitychange", wake)
+    return () => { disposed = true; off?.(); clearTimeout(tick); clearTimeout(stateTimer); clearTimeout(timer.current); document.removeEventListener("visibilitychange", wake) }
+  }, [refresh, pullConfig, pushActivity])
   useEffect(() => { applyLookToDocument(look) }, [look])
   const setLook = useCallback((id: LookId) => {
     setLookState(id); saveLook(id)
@@ -204,15 +315,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setTheme = (id: string) => {
     const t = themeById(id)
     // The engine resets opacity/blur/dim to the theme's defaults; mirror that locally so the sliders do not jump.
-    revision.current++
+    remember({ themeId: id, opacity: t.opacity, blur: t.blur, dim: t.dim })
     setCfg((c) => ({ ...c, themeId: id, opacity: t.opacity, blur: t.blur, dim: t.dim }))
     if (themeNameRef.current !== t.name) pushActivity([{ app: "livery", text: `${t.name} picked for every app` }])
     themeNameRef.current = t.name
     const { opacity: _o, blur: _b, dim: _d, ...rest } = pending.current
     pending.current = { ...rest, themeId: id }
-    clearTimeout(timer.current); timer.current = setTimeout(flush, 150)
+    queueWrite()
   }
-  const themeFor = (a: AppState) => (a.theme && a.theme !== "global" ? a.theme : cfg.themeId)
+  // Studio's own per-app choice wins over the last app snapshot, so a pick shows before the engine reports it.
+  const appThemeId = (a: AppState) => {
+    const own = cfg.perApp?.[a.id]
+    if (own && Object.hasOwn(own, "themeId")) return own.themeId || "global"
+    return a.theme || "global"
+  }
+  const themeFor = (a: AppState) => { const id = appThemeId(a); return id !== "global" ? id : cfg.themeId }
   const bg = backgrounds.find((b) => b.id === cfg.wallpaper)
   const wallpaperName = cfg.backdrop && bg ? bg.label : `${theme.name} art`
   const value: Store = {
@@ -231,7 +348,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     look, setLook, activity,
     themedCount: apps.filter((a) => a.status === "styled").length, supportedCount: SUPPORTED_APPS.length,
-    themeFor, wallpaperName,
+    themeFor, appThemeId, wallpaperName,
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

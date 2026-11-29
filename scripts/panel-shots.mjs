@@ -25,6 +25,7 @@ const debugPort = await freePort();
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: [`--remote-debugging-port=${debugPort}`] });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'livery-ps-'));
 const engine = new LiveryEngine({ dataDir: tmp, log: { info() {}, warn() {}, error() {} } });
+await engine.scanWe(true);
 const report = {};
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 860 } });
@@ -48,6 +49,12 @@ try {
     }
     await page.evaluate(() => window.__LIVERY__.pose(0));
   }
+  // Wallpaper tab with the real Wallpaper Engine library.
+  await page.evaluate(() => { window.__LIVERY__.pose(1); window.__LIVERY__.panelTab('wallpaper') });
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: path.join(out, 'wallpaper-tab.png'), clip: { x: 1000, y: 260, width: 400, height: 600 } });
+  report.backgrounds = engine.backgroundList().length;
+  await page.evaluate(() => { window.__LIVERY__.panelTab('theme'); window.__LIVERY__.pose(0) });
   // Rapid open/close, including reversals mid-flight; collect frame intervals.
   engine.applyPatch({ settings: { look: 'paddock' } });
   await page.waitForTimeout(600);

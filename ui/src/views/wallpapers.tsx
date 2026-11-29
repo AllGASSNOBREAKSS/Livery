@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react"
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { openUrl } from "@tauri-apps/plugin-opener"
 import { Check, RefreshCw, Upload } from "lucide-react"
 import { toast } from "sonner"
@@ -22,22 +22,23 @@ function Range({ id, label, value, unit, max, onChange }: { id: string; label: s
   )
 }
 
-function Tile({ bg, active, onPick }: { bg: Background; active: boolean; onPick: () => void }) {
+/** One wallpaper. Memoised and skipped by layout when off screen (`lv-tile`), so a library of hundreds stays fast. */
+const Tile = memo(function Tile({ bg, active, onPick }: { bg: Background; active: boolean; onPick: (id: string) => void }) {
   return (
-    <button type="button" onClick={onPick} aria-pressed={active} aria-label={bg.label} title={bg.label}
-      className={cn("group relative h-[120px] overflow-hidden rounded-[var(--lv-radius)] bg-black text-left ring-1", active ? "ring-2 ring-hot" : "ring-line hover:ring-dim")}>
+    <button type="button" onClick={() => onPick(bg.id)} aria-pressed={active} aria-label={bg.label} title={bg.label}
+      className={cn("lv-tile group relative h-[120px] overflow-hidden rounded-[var(--lv-radius)] bg-black text-left ring-1", active ? "ring-2 ring-hot" : "ring-line hover:ring-dim")}>
       <Thumb bg={bg} className="transition-transform duration-700 group-hover:scale-105 motion-reduce:transition-none" />
       {bg.badge && <span className="absolute top-2 left-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white/90">{bg.badge}</span>}
       {active && <span className="absolute top-2 right-2 grid size-5 place-items-center rounded-full bg-hot text-on-hot"><Check className="size-3" /></span>}
       <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/85 to-transparent px-3 pt-6 pb-2 text-[12px] font-medium text-white">{bg.label}</span>
     </button>
   )
-}
+})
 
 function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 rounded-[var(--lv-radius)] bg-surface p-4 ring-1 ring-line">
-      <div className="flex items-end justify-between gap-4">
+    <section className="flex flex-col gap-4 rounded-[var(--lv-radius)] bg-surface p-5 ring-1 ring-line">
+      <div className="flex min-h-8 items-center justify-between gap-4">
         <h2 className="text-[15px] font-semibold">{title}</h2>
         {note}
       </div>
@@ -56,6 +57,12 @@ export function WallpapersView() {
   const group = (g: Background["group"]) => s.backgrounds.filter((b) => b.group === g)
   const we = group("we"), mine = group("upload"), builtin = group("builtin")
   const current = s.backgrounds.find((b) => b.id === c.wallpaper)
+  // A stable pick handler, so the memoised tiles do not all re-render when a slider moves.
+  const pickRef = useRef(s.pickBackground)
+  useEffect(() => { pickRef.current = s.pickBackground })
+  const pick = useCallback((id: string) => pickRef.current(id), [])
+  const activeId = c.backdrop ? c.wallpaper : ""
+  const skipped = Number(s.we?.stats?.skipped) || 0
 
   async function add(f: File) {
     setUploading(true)
@@ -98,15 +105,15 @@ export function WallpapersView() {
           </div>
         </Panel>
 
-        <Section title="Wallpaper Engine"
-          note={<Button size="sm" variant="outline" className="rounded-[6px]" onClick={rescan} disabled={scanning}><RefreshCw className={cn(scanning && "animate-spin")} /> Look again</Button>}>
+        <Section title={we.length ? `Wallpaper Engine · ${we.length}` : "Wallpaper Engine"}
+          note={<span className="flex items-center gap-3">{skipped > 0 && <span className="text-[12px] text-dim">{skipped} can't be used here</span>}<Button size="sm" variant="outline" className="rounded-[6px]" onClick={rescan} disabled={scanning}><RefreshCw className={cn(scanning && "animate-spin")} /> Look again</Button></span>}>
           {we.length === 0 && (
             <div className="col-span-full rounded-[var(--lv-radius)] bg-raised p-5 text-[13px] text-dim ring-1 ring-line">
               <p>{s.we.scanning || scanning ? "Looking for your Wallpaper Engine library…" : s.we.emptyNotice || "No Wallpaper Engine library found. Your Wallpaper Engine wallpapers show up here on their own."}</p>
               {!s.we.scanning && !scanning && <Button variant="outline" className="mt-3 rounded-[6px]" onClick={() => void openUrl("steam://url/SteamWorkshopPage/431960").catch(() => {})}>Open Steam Workshop</Button>}
             </div>
           )}
-          {we.map((b) => <Tile key={b.id} bg={b} active={c.backdrop && c.wallpaper === b.id} onPick={() => s.pickBackground(b.id)} />)}
+          {we.map((b) => <Tile key={b.id} bg={b} active={activeId === b.id} onPick={pick} />)}
         </Section>
 
         <Section title="My images" note={<span className="text-[12px] text-dim">{UPLOAD_RULES}</span>}>
@@ -119,11 +126,11 @@ export function WallpapersView() {
             <span className="text-[11px] text-dim">or drop a file here</span>
           </button>
           <input ref={input} type="file" accept="image/*,video/*" className="hidden" data-testid="upload-input" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void add(f) }} />
-          {mine.map((b) => <Tile key={b.id} bg={b} active={c.backdrop && c.wallpaper === b.id} onPick={() => s.pickBackground(b.id)} />)}
+          {mine.map((b) => <Tile key={b.id} bg={b} active={activeId === b.id} onPick={pick} />)}
         </Section>
 
         <Section title="Built-in">
-          {builtin.map((b) => <Tile key={b.id} bg={b} active={c.backdrop && c.wallpaper === b.id} onPick={() => s.pickBackground(b.id)} />)}
+          {builtin.map((b) => <Tile key={b.id} bg={b} active={activeId === b.id} onPick={pick} />)}
         </Section>
       </div>
     </>

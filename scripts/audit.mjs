@@ -24,7 +24,7 @@ const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i
 const has = (k) => argv.includes(`--${k}`);
 const out = path.resolve(opt('out', path.join(root, 'docs', 'verify', 'audit.json')));
 const ffmpeg = process.env.LIVERY_FFMPEG || path.join(root, 'app', 'src-tauri', 'resources', 'engine', 'bin', 'ffmpeg.exe');
-const THEMES = ['smoke', 'chrome', 'terminal', 'blueprint', 'anime', 'neon', 'comic'];
+const THEMES = (opt('themes') || 'smoke,chrome,terminal,blueprint,anime,neon,comic').split(',');
 const WALLS = { dark: opt('dark', 'builtin:b-night'), light: opt('light', 'builtin:b-rose') };
 const PROCESS = { antigravity: 'Antigravity', chatgpt: 'ChatGPT', codex: 'ChatGPT', deepseek: 'DeepSeek Harness', opencode: 'OpenCode', grok: 'Grok Bot', cursor: 'Cursor', claude: 'msedge' };
 
@@ -94,7 +94,7 @@ const PAGE_OPACITY = () => {
     if (!opaque) continue
     const r = el.getBoundingClientRect()
     const vis = Math.max(0, Math.min(r.right, W) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, H) - Math.max(r.top, 0))
-    if (Math.min(r.width, r.height) < 16 && alpha(cs.backgroundColor) < 0.35) continue
+    if (Math.min(r.width, r.height) <= 16 && alpha(cs.backgroundColor) < 0.35) continue
     if (vis / area > 0.01) out.push({ sel: path(el), bg: cs.backgroundColor, img: img === 'none' ? '' : img.slice(0, 60), pct: Math.round((vis / area) * 1000) / 10 })
   }
   const content = document.querySelector('[data-livery-region="content"]')
@@ -112,7 +112,11 @@ const PAGE_SAMPLES = () => {
     const el = n.parentElement
     if (!el || el.closest('pre, code, .xterm, .monaco-editor, [id^=livery-], [data-livery-keep], [aria-hidden=true], script, style, noscript')) continue
     const cs = getComputedStyle(el)
-    if (cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.5 || cs.display === 'none') continue
+    if (cs.visibility === 'hidden' || cs.display === 'none') continue
+    // Effective opacity: text inside a faded-out parent (hover-only timestamps, closing toasts) is not visible.
+    let op = 1
+    for (let e = el; e && e !== document.body; e = e.parentElement) op *= parseFloat(getComputedStyle(e).opacity)
+    if (op < 0.5) continue
     const range = document.createRange(); range.selectNodeContents(n)
     const r = range.getBoundingClientRect()
     const parts = []

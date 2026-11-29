@@ -22,6 +22,27 @@ test('Studio has five plain pages, applies themes and wallpapers, and never show
   for(const gone of ['Tweaks','Brand lab','Corner panel','Alt 1','Search themes','Smart Mode','surfaces','Ctrl K'])assert.ok(!(await body()).includes(gone),`"${gone}" must not appear`);
   await page.keyboard.press('Control+k');await page.waitForTimeout(200);assert.equal(await page.getByRole('dialog').count(),0,'Ctrl+K must not open a command palette');
 
+  // No visible scrollbars: every scroll container (and the window) hides its scrollbar but still scrolls.
+  const scrollbars=async()=>await page.evaluate(()=>{const out={containers:0,visible:[]};
+   for(const el of [document.documentElement,document.body,...document.querySelectorAll('body *')]){const cs=getComputedStyle(el);
+    if(el===document.documentElement||el===document.body||/(auto|scroll)/.test(cs.overflowY+cs.overflowX)){out.containers++;if(cs.scrollbarWidth!=='none')out.visible.push(el.tagName+'.'+String(el.className).slice(0,60))}}
+   return out});
+  {const sb=await scrollbars();assert.ok(sb.containers>=4,'scroll containers found');assert.deepEqual(sb.visible,[],'no scroll container shows a scrollbar')}
+
+  // The brand glows and breathes while Livery's Animations switch is on, even with OS reduced motion,
+  // and stands still when it is off. Claude's dropped Livery-window feature is never mentioned.
+  const glow=async()=>await page.evaluate(()=>({mark:getComputedStyle(document.querySelector('[data-testid=mark-glow]'),'::before').animationName,
+   text:getComputedStyle(document.querySelector('[data-testid=wordmark-text]'),'::after').animationName,
+   title:getComputedStyle(document.querySelector('[data-testid=page-title]')).textShadow}));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  {const g=await glow();assert.equal(g.mark,'lv-glow-pulse');assert.equal(g.text,'lv-text-pulse');assert.notEqual(g.title,'none','page title glows')}
+  engine.applyPatch({motion:false});await page.waitForFunction(()=>document.documentElement.dataset.motion==='off',null,{timeout:3000});
+  {const g=await glow();assert.equal(g.mark,'none','glow is static with Animations off');assert.equal(g.text,'none')}
+  engine.applyPatch({motion:true});await page.waitForFunction(()=>document.documentElement.dataset.motion==='on',null,{timeout:3000});
+  assert.equal((await glow()).mark,'lv-glow-pulse');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  for(const gone of ['Livery window','Open Claude in Livery','Halo'])assert.ok(!(await body()).includes(gone),`"${gone}" must not appear`);
+
   // Themes: exactly seven, one click applies and resets the wallpaper look to the theme defaults.
   await nav('Themes').click();
   await page.getByRole('button',{name:'Comic Pop theme',exact:true}).waitFor();
@@ -41,6 +62,17 @@ test('Studio has five plain pages, applies themes and wallpapers, and never show
   await page.waitForTimeout(500);assert.equal(engine.config.wallpaper,'builtin:b-gold');assert.equal(engine.config.backdrop,true);
   await page.getByRole('switch',{name:'Wallpaper backdrop'}).click();
   await page.waitForTimeout(500);assert.equal(engine.config.backdrop,false);
+
+  // Real-time sync: a change from the corner panel shows in Studio at once, and a Studio slider reaches
+  // the engine within a fraction of a second without jumping back.
+  engine.applyPatch({dim:44},{source:'panel'});
+  await page.getByRole('slider',{name:'Dim'}).locator('xpath=..').waitFor();
+  await page.waitForFunction(()=>[...document.querySelectorAll('span')].some(e=>e.textContent==='44%'),null,{timeout:1500});
+  await page.getByRole('slider',{name:'Dim'}).focus();
+  for(let i=0;i<5;i++)await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(400);assert.equal(engine.config.dim,49,'slider writes reach the engine');
+  assert.ok(await page.evaluate(()=>[...document.querySelectorAll('span')].some(e=>e.textContent==='49%')),'slider does not jump back');
+  {const sb=await scrollbars();assert.deepEqual(sb.visible,[],'no scrollbar on the Wallpapers page')}
   await page.getByTestId('upload-input').setInputFiles({name:'tiny.png',mimeType:'image/png',buffer:TINY_PNG});
   await page.getByText('Too small: 1×1. Use an image at least 1920×1080.',{exact:true}).waitFor();
   assert.equal(engine.config.wallpaper,'builtin:b-gold','a rejected upload must not change the wallpaper');

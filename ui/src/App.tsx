@@ -20,6 +20,15 @@ function Root() {
     return () => window.removeEventListener("keydown", onKey)
   }, [])
 
+  // Livery's Animations switch drives the brand glow and cross-fades (index.css); hidden windows pause them.
+  useEffect(() => { document.documentElement.dataset.motion = s.motion ? "on" : "off" }, [s.motion])
+  useEffect(() => {
+    const sync = () => document.documentElement.classList.toggle("lv-hidden", document.hidden)
+    sync()
+    document.addEventListener("visibilitychange", sync)
+    return () => document.removeEventListener("visibilitychange", sync)
+  }, [])
+
   return (
     // Motion follows the OS setting; the Animations switch in Settings turns it off for Livery too.
     <MotionConfig reducedMotion={s.motion ? "user" : "always"}>
