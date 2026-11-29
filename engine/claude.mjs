@@ -8,13 +8,16 @@ import { findFfmpegPath } from './wallpaper/video-optimizer.mjs';
 /**
  * Claude Desktop through Claude Code's official theme API (the route Prism Themes uses since Claude Desktop 6.28899
  * stopped loading page extensions). Livery installs a small Claude Code plugin (claude-plugin/) once, and keeps
- * %APPDATA%\Livery\claude-look.json up to date; the plugin applies it in Claude's Code tab within ~2 s.
+ * %APPDATA%\Livery\claude-look.json up to date; the plugin applies it in Claude's Code tab in under a second.
  *
- * The official backdrop allows SVG only (no images, data: or base64), so the wallpaper becomes a 48×27 colour
- * mosaic that the SVG blurs into a soft version of the picture (≈60 KB, under the 131,072-character limit).
+ * The official backdrop allows SVG only (no images, data: or base64), so the wallpaper becomes the finest colour
+ * grid that fits Claude's 131,072-character limit (one path of runs per colour), blurred by Livery's own blur.
  */
-const COLS = 48;
-const ROWS = 27;
+// Pixels are read once per wallpaper at the largest size; smaller grids are averaged from them.
+const MAX_W = 192;
+const MAX_H = 108;
+const GRIDS = [[192, 108], [160, 90], [128, 72], [112, 63], [96, 54], [80, 45], [64, 36], [48, 27]];
+const SVG_LIMIT = 124000;
 
 function run(file, args, opts = {}) {
   return new Promise((resolve) => {
@@ -27,31 +30,80 @@ function run(file, args, opts = {}) {
 const hex2 = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
 const toHex = ([r, g, b]) => `#${hex2(r)}${hex2(g)}${hex2(b)}`;
 
-const mosaicCache = new Map();
+const pixelCache = new Map();
 
-/** A blurred SVG mosaic of an image (or a video's first frame). */
-export async function wallpaperSvg(file) {
+async function pixels(file) {
   if (!file || !fs.existsSync(file)) return undefined;
   const st = fs.statSync(file);
   const key = `${file}|${st.size}|${st.mtimeMs}`;
-  if (mosaicCache.has(key)) return mosaicCache.get(key);
+  if (pixelCache.has(key)) return pixelCache.get(key);
   const ff = findFfmpegPath();
   if (!ff) return undefined;
   const res = await new Promise((resolve) => {
-    execFile(ff, ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', `scale=${COLS}:${ROWS}:force_original_aspect_ratio=increase:flags=area,crop=${COLS}:${ROWS}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { windowsHide: true, timeout: 30000, encoding: 'buffer', maxBuffer: 1 << 20 }, (err, out) => resolve(err ? null : out));
+    execFile(ff, ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', `scale=${MAX_W}:${MAX_H}:force_original_aspect_ratio=increase:flags=area,crop=${MAX_W}:${MAX_H}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { windowsHide: true, timeout: 30000, encoding: 'buffer', maxBuffer: 1 << 20 }, (err, out) => resolve(err ? null : out));
   });
-  if (!res || res.length < COLS * ROWS * 3) return undefined;
-  const rects = [];
-  for (let y = 0; y < ROWS; y++) {
-    for (let x = 0; x < COLS; x++) {
-      const i = (y * COLS + x) * 3;
-      rects.push(`<rect x="${x}" y="${y}" width="1.06" height="1.06" fill="${toHex([res[i], res[i + 1], res[i + 2]])}"/>`);
+  if (!res || res.length < MAX_W * MAX_H * 3) return undefined;
+  if (pixelCache.size > 30) pixelCache.clear();
+  pixelCache.set(key, res);
+  return res;
+}
+
+/** Box-averages the source pixels down to a cols×rows grid, quantised so neighbouring cells merge into runs. */
+function grid(src, cols, rows, q) {
+  const out = new Array(cols * rows);
+  for (let y = 0; y < rows; y++) {
+    const y0 = Math.floor((y * MAX_H) / rows), y1 = Math.max(y0 + 1, Math.floor(((y + 1) * MAX_H) / rows));
+    for (let x = 0; x < cols; x++) {
+      const x0 = Math.floor((x * MAX_W) / cols), x1 = Math.max(x0 + 1, Math.floor(((x + 1) * MAX_W) / cols));
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) { const i = (yy * MAX_W + xx) * 3; r += src[i]; g += src[i + 1]; b += src[i + 2]; n++; }
+      const k = (v) => Math.min(255, Math.round(v / n / q) * q);
+      out[y * cols + x] = toHex([k(r), k(g), k(b)]);
     }
   }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${COLS} ${ROWS}" preserveAspectRatio="xMidYMid slice"><defs><filter id="b" x="0" y="0" width="1" height="1"><feGaussianBlur stdDeviation="0.55" edgeMode="duplicate"/></filter></defs><g filter="url(#b)">${rects.join('')}</g></svg>`;
-  if (mosaicCache.size > 30) mosaicCache.clear();
-  mosaicCache.set(key, svg);
-  return svg;
+  return out;
+}
+
+/** One path per colour, each a list of horizontal runs: far smaller than a rect per cell. */
+function encode(cells, cols, rows) {
+  const byColour = new Map();
+  for (let y = 0; y < rows; y++) {
+    let x = 0;
+    while (x < cols) {
+      const c = cells[y * cols + x];
+      let e = x + 1;
+      while (e < cols && cells[y * cols + e] === c) e++;
+      byColour.set(c, (byColour.get(c) || '') + `M${x} ${y}h${e - x}v1h-${e - x}z`);
+      x = e;
+    }
+  }
+  let body = '';
+  for (const [c, d] of byColour) body += `<path fill="${c}" d="${d}"/>`;
+  return body;
+}
+
+/**
+ * The wallpaper as an SVG Claude can draw: as fine a colour grid as fits Claude's size limit, blurred by Livery's
+ * blur setting (a little at 0, just enough to hide the grid), with Livery's opacity and dim on top.
+ */
+export async function wallpaperSvg(file, { blur = 0, dim = 0, opacity = 1, bg = '#000000' } = {}) {
+  const src = await pixels(file).catch(() => undefined);
+  if (!src) return undefined;
+  for (const [cols, rows] of GRIDS) {
+    for (const q of [4, 8, 12]) {
+      const body = encode(grid(src, cols, rows, q), cols, rows);
+      // Livery's blur is CSS pixels on a ~1920 px wide window; one grid cell is 1920/cols of them.
+      const sd = Math.max(0.45, (blur * cols) / 1920).toFixed(2);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cols} ${rows}" preserveAspectRatio="xMidYMid slice">` +
+        `<defs><filter id="b" x="0" y="0" width="1" height="1"><feGaussianBlur stdDeviation="${sd}" edgeMode="duplicate"/></filter></defs>` +
+        `<rect width="${cols}" height="${rows}" fill="${bg}"/>` +
+        `<g filter="url(#b)" opacity="${Math.max(0, Math.min(1, opacity)).toFixed(2)}" shape-rendering="crispEdges">${body}</g>` +
+        (dim > 0 ? `<rect width="${cols}" height="${rows}" fill="#000" opacity="${Math.min(0.9, dim).toFixed(2)}"/>` : '') +
+        '</svg>';
+      if (svg.length <= SVG_LIMIT) return svg;
+    }
+  }
+  return undefined;
 }
 
 /** Writes the look file only when its content changed (the plugin polls its mtime). */

@@ -128,3 +128,13 @@ npm run release:local
 - Claude Desktop 6.28899 runs Claude Code 2.1.330 (`%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude-code\2.1.330\…\claude.exe`) and leaves `~/.claude` plugins to that copy's loader. Validate the plugin with that binary (`claude.exe plugin validate claude-plugin`), not the older CLI on PATH.
 - Bug fixed: hook modules must not bind `$` to another name. `const $$ = $` made 2.1.330 reject the module silently. Every call is now written as `($ as unknown as Calls).theme.set(...)`.
 - Verified: status shows `engine 2.1.330, shape scene, colorsTaken true, isDrawn true`. The Code session shows the blurred wallpaper and frosted sidebar. The chat tab stays unthemed, because that API doesn't reach it.
+
+## v2.4.4 — 2026-11-29: Livery panel inside Claude, live blur/dim sync
+
+- Claude's plugin UI has no free-floating corner. The Livery panel uses the `AbovePrompt` band: a small "◐ Livery · <theme>" button at the right above the composer, or `/livery`. Open, it shows wallpaper on/off, blur −/+, dim −/+, all themes and all wallpapers (8 per page).
+- Presses write `%APPDATA%\Livery\claude-cmd.json` `{n, patch}`. `core.watchClaudeCommands` (fs.watchFile, 250 ms) accepts only themeId (known), wallpaper (known id or 'theme'; `we:` goes through useWallpaper), backdrop, blur, dim and opacity, then applyPatch, so Studio and every corner panel follow.
+- The look file now carries `ui` (current values and catalog). The plugin polls every 700 ms. `ensureTimer` restarts polling after a plugin hot reload, because Claude reloads plugins on install/update without a new session.start.
+- Wallpaper SVG: the finest grid that fits 124,000 characters (192×108 at q=4 is about 105–116 KB), one `<path>` of horizontal runs per colour. `stdDeviation = max(0.45, blur·cols/1920)` follows Livery's blur, with Livery's opacity and dim applied on top.
+- Plugin state atoms must be declared in `claude-plugin/types/index.d.ts` (`interface PluginState`). That file may export only types.
+- Verified live: pressing Aurora Borealis in Claude switched Livery's config and repainted Claude. Blur and dim round-trip through Livery's config.
+- Claude chat tab: no supported hook. `$.theme.set` is per Claude Code session ("the session's theme"), and the chat tab has none. Desktop's "extensions" are MCP desktop extensions, and page extensions need the blocked dev slot.

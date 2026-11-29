@@ -21,7 +21,7 @@ import { createWorkshopWatcher, getMimeType, WallpaperVault } from './wallpaper/
 import { WeLibrary } from './wallpaper/we.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '2.4.2';
+export const VERSION = '2.4.4';
 
 /** Where bundled resources live: next to engine.cjs when packaged, the Tauri resources dir in dev. */
 export function resolveResourcesDir() {
@@ -178,15 +178,47 @@ export class LiveryEngine {
     const t = look.theme;
     const src = look.backdrop && look.wallpaper && look.wallpaper !== 'theme' ? this.wallSource(look.wallpaper) : null;
     const file = src ? (src.kind === 'video' ? src.poster || src.file : src.file) : t.image ? path.join(this.res, t.image) : '';
-    const svg = await wallpaperSvg(file).catch(() => undefined);
     const rgbHex = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
     const menu = (t.menu.match(/[\d.]+/g) || ['24', '24', '24']).slice(0, 3).map(Number);
     const bg = rgbHex(menu);
+    const svg = await wallpaperSvg(file, { blur: look.blur, dim: look.dim, opacity: look.opacity, bg }).catch(() => undefined);
     const dark = (0.299 * menu[0] + 0.587 * menu[1] + 0.114 * menu[2]) < 128;
     const theme = { id: `livery-${t.id}`, name: `Livery - ${t.name}`, bg, text: dark ? t.light : t.dark, accent: t.accent };
     const glass = t.nav.style === 'glass' ? { blur: Math.max(8, Math.min(40, t.nav.blur)), tint: bg, opacity: 0.42 } : { blur: 0, tint: bg, opacity: 0.78 };
-    const body = { enabled: cfg.enabled !== false && isAppEnabled(cfg, 'claude'), theme, scheme: dark ? 'dark' : 'light', glass, svg };
+    // What the Livery panel inside Claude shows and can change.
+    const ui = {
+      themeId: t.id, wallpaper: cfg.wallpaper || 'theme', backdrop: cfg.backdrop !== false, blur: cfg.blur, dim: cfg.dim,
+      themes: THEMES.map((x) => ({ id: x.id, name: x.name })),
+      wallpapers: this.backgroundList().map((w) => ({ id: w.id, name: String(w.label || w.id).slice(0, 40) })),
+    };
+    const body = { enabled: cfg.enabled !== false && isAppEnabled(cfg, 'claude'), theme, scheme: dark ? 'dark' : 'light', glass, svg, ui };
     writeClaudeLook(this.paths.dataDir, { ...body, version: lookVersion(body) });
+  }
+
+  /**
+   * Button presses in Claude's Livery panel arrive as %APPDATA%\Livery\claude-cmd.json. Only the corner panel's look
+   * fields are accepted, with a known theme or wallpaper id, exactly as from any other app's corner panel.
+   */
+  watchClaudeCommands() {
+    const file = path.join(this.paths.dataDir, 'claude-cmd.json');
+    let last = '';
+    try { last = JSON.parse(fs.readFileSync(file, 'utf8')).n || ''; } catch { /* none yet */ }
+    fs.watchFile(file, { interval: 250 }, () => {
+      let msg;
+      try { msg = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return; }
+      if (!msg || typeof msg.n !== 'string' || msg.n === last || !msg.patch || typeof msg.patch !== 'object') return;
+      last = msg.n;
+      const p = msg.patch, patch = {};
+      if (typeof p.themeId === 'string' && THEMES.some((x) => x.id === p.themeId)) patch.themeId = p.themeId;
+      if (typeof p.backdrop === 'boolean') patch.backdrop = p.backdrop;
+      for (const k of ['blur', 'dim', 'opacity']) if (Number.isFinite(p[k])) patch[k] = p[k];
+      if (typeof p.wallpaper === 'string' && (p.wallpaper === 'theme' || this.backgroundList().some((w) => w.id === p.wallpaper))) {
+        if (p.wallpaper.startsWith('we:')) { this.useWallpaper(p.wallpaper, patch).catch((e) => this.notice(e.message, 'error')); return; }
+        patch.wallpaper = p.wallpaper;
+      }
+      if (Object.keys(patch).length) this.applyPatch(patch, { source: 'panel:claude' });
+    });
+    this._claudeCmdFile = file;
   }
 
   // ---------- payloads ----------
@@ -733,6 +765,7 @@ export class LiveryEngine {
     if (this.options?.autoAttach) this.autoAttach.start();
     this.telemetry = startTelemetry({ config: () => this.config, version: VERSION, log: this.log });
     void this.syncClaude().catch(() => undefined);
+    this.watchClaudeCommands();
     // Install Livery's Claude Code plugin once (real engine only), so Claude Desktop's Code tab follows Livery.
     if (this.options?.autoAttach) setTimeout(() => void ensureClaudePlugin(path.join(this.res, 'claude-plugin'), this.log).then((r) => this.emit('claude', r)).catch(() => undefined), 5000).unref?.();
     return this;
@@ -855,6 +888,7 @@ export class LiveryEngine {
     this.stopped = true;
     clearTimeout(this.loopTimer);
     this.autoAttach?.stop();
+    if (this._claudeCmdFile) fs.unwatchFile(this._claudeCmdFile);
     this.telemetry?.stop();
     for (const t of this.timers) clearTimeout(t);
     this.portWatcher?.close?.();
