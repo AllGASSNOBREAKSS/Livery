@@ -70,3 +70,18 @@ npm run release:local
 - Additional OpenCode (60.6 s / 16 cycles) and Grok (61.9 s / 14 cycles) passed. Six built-in backgrounds loaded and changed in DeepSeek, OpenCode and Antigravity. Cursor's automatic updates interrupted two attempts; its updated production binary then explicitly rejected `--remote-debugging-port`. Added native-only handling instead of repeatedly attempting an unsupported launch.
 - Explicit desktop restart now matches installed executable paths, avoiding unrelated CLI processes sharing names such as codex.exe and opencode.exe.
 - Final config uses Clear, theme-default wallpaper and full genie animation. The current Codex/ChatGPT session and unverified Antigravity IDE/Gemini integrations stay paused deliberately. Do not relaunch the active Codex chat; quit Codex completely after the chat, then enable and open it from Livery for a separate visual acceptance check.
+
+## v2.1.0 — 2026-11-28 (commit 29a37b4, installed on the owner PC)
+
+- Theming is takeover by default: `runtime/src/takeover.ts` re-declares app tokens, detects regions (nav, content, header, composer, search) from `engine/platforms/adapters/*.mjs` then geometry, sweeps opaque leftovers (`data-livery-clear`), preserves code/menus (`data-livery-keep`) and recolours failing text (`data-livery-ink`). Contrast per region comes from a 32x18 wallpaper luma grid (engine `lumaGrid`).
+- Payload has three parts with separate digests (core, wall, panel); wallpaper switches and sliders only send the wall part.
+- Seven themes in `shared/themes.ts`; config schema v4 (`backdrop, wallpaper, opacity, blur, dim, perApp{enabled,themeId}`).
+- Corner panel is Theme | Wallpaper with a spring open/close (no genie). Studio has Home, Themes, Wallpapers, Apps, Settings.
+- Tests: engine 26/26, runtime real-browser test, Studio real-browser test all pass. Installer 53.5 MB, installed silently over v2 (exit 0), engine reports 2.1.0.
+- Live audit (`scripts/audit.mjs --connection <file> --matrix --activate`): opacity, seams and composer pass on Antigravity, ChatGPT/Codex, DeepSeek and OpenCode on the themes covered so far; ChatGPT contrast passes. Still failing: some OpenCode and Antigravity text samples (3.5–3.9:1) and warning-coloured toast text. The full 7×2 matrix has not completed on every app.
+- OpenCode Desktop quit cleanly (exit 0, no crash dump) three times while the audit was running; not yet explained. Do not relaunch it without the owner.
+- The owner limits focus-stealing audits to about 5 minutes per run.
+
+## Next: PRD v2.2 (C:UsershuzaiDownloadsPRD_v2.2.md)
+
+Not started: three Studio looks (Paddock, Cockpit, Swatchbook) from `D:Liverypreviews`, 40-strip matrix3d genie, Claude Halo (UI Automation mask window), Claude in a Livery webview, OpenCode recon and layout fixes, new icons. The 2-hour soak, perf report and published updater test are also still open.
