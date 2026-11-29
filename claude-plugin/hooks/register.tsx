@@ -81,7 +81,8 @@ async function apply($: EngineInterface) {
   if (!shape || shape === 'scene') {
     for (;;) {
       try {
-        await $$.theme.set({ ...(scene ? { backdrop: { scene, glass: l.glass } } : {}), ...(colors ? { colors } : {}), ...(l.scheme ? { overrideColorScheme: l.scheme } : {}) })
+        const res = await $.theme.set({ ...(scene ? { backdrop: { scene, glass: l.glass } } : {}), ...(colors ? { colors } : {}), ...(l.scheme ? { overrideColorScheme: l.scheme } : {}) })
+        void status($, { applied: true, isDrawn: res?.isDrawn, reason: res?.reason, colors: !!colors })
         shape = 'scene'
         if (colors) colorsTaken = true
         applied = key
@@ -105,8 +106,19 @@ async function apply($: EngineInterface) {
   applied = key
 }
 
+/** Leaves %APPDATA%\Livery\claude-status.json so Livery can tell whether Claude drew the look, and why not. */
+async function status($: EngineInterface, state: Record<string, unknown>) {
+  try {
+    const appData = await $.env.get('APPDATA')
+    if (!appData) return
+    let engine = ''
+    try { engine = ((await ($ as unknown as { session: { version: () => Promise<{ version?: string }> } }).session.version())?.version) || '' } catch { /* older engine */ }
+    await $.fs.write(`${appData}\\Livery\\claude-status.json`, JSON.stringify({ at: new Date().toISOString(), engine, shape, colorsTaken, version: look?.version, ...state }))
+  } catch { /* status is best effort */ }
+}
+
 async function refresh($: EngineInterface) {
-  if (await load($)) await apply($).catch(() => undefined)
+  if (await load($)) await apply($).catch((err) => status($, { applied: false, error: String((err as Error)?.message ?? err).slice(0, 300) }))
 }
 
 function stopTimer() {

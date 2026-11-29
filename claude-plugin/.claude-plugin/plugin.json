@@ -1,6 +1,6 @@
 {
   "name": "livery-claude",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Livery for Claude Desktop: your Livery theme colours and wallpaper in Claude's Code tab, through Claude Code's official theme API",
   "license": "MIT"
 }

@@ -79,28 +79,35 @@ function claudeCli() {
   return candidates.find((c) => c && fs.existsSync(c)) || '';
 }
 
-/** True when the plugin is already installed for this Windows user. */
-export function claudePluginInstalled() {
+/** The installed plugin version for this Windows user, or '' when it is not installed. */
+export function claudePluginVersion() {
   try {
     const j = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'plugins', 'installed_plugins.json'), 'utf8'));
-    return JSON.stringify(j).includes('livery-claude@livery');
+    const e = (j.plugins || j)['livery-claude@livery'];
+    return Array.isArray(e) && e[0]?.version ? String(e[0].version) : JSON.stringify(j).includes('livery-claude@livery') ? '0' : '';
   } catch {
-    return false;
+    return '';
   }
 }
+export const claudePluginInstalled = () => Boolean(claudePluginVersion());
 
 /**
  * Installs Livery's Claude Code plugin from the bundled marketplace folder, once. Uses the Claude Code CLI the user
  * already has; without it, Studio shows the one manual step (Plugins → Add marketplace → this folder).
  */
 export async function ensureClaudePlugin(pluginDir, log) {
-  if (claudePluginInstalled()) return { ok: true, already: true };
+  let bundled = '';
+  try { bundled = JSON.parse(fs.readFileSync(path.join(pluginDir, '.claude-plugin', 'plugin.json'), 'utf8')).version || ''; } catch { /* missing */ }
+  const have = claudePluginVersion();
+  if (have && have === bundled) return { ok: true, already: true };
   const cli = claudeCli();
   if (!cli || !fs.existsSync(path.join(pluginDir, '.claude-plugin', 'marketplace.json'))) return { ok: false, reason: cli ? 'plugin folder missing' : 'Claude Code CLI not found' };
   const shell = cli.endsWith('.cmd');
   const add = await run(cli, ['plugin', 'marketplace', 'add', pluginDir], { shell });
   if (!add.ok && !/already/i.test(add.err + add.out)) log?.warn?.(`claude plugin marketplace add: ${add.err.slice(0, 200)}`);
-  const inst = await run(cli, ['plugin', 'install', 'livery-claude@livery'], { shell });
+  // A newer Livery ships a newer plugin: refresh the marketplace copy and update in place.
+  if (have) await run(cli, ['plugin', 'marketplace', 'update', 'livery'], { shell });
+  const inst = await run(cli, ['plugin', have ? 'update' : 'install', 'livery-claude@livery'], { shell });
   const ok = inst.ok || claudePluginInstalled();
   log?.info?.(`claude plugin install: ${ok ? 'installed' : inst.err.slice(0, 200)}`);
   return { ok, reason: ok ? '' : inst.err.slice(0, 200) };
