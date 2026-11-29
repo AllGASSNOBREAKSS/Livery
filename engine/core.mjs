@@ -14,14 +14,14 @@ import { AutoAttach } from './platforms/auto-attach.mjs';
 import { launchPlatformWithCdp } from './platforms/detector.mjs';
 import { PLATFORM_DEFINITIONS } from './platforms/registry.mjs';
 import { startTelemetry } from './telemetry.mjs';
-import { ensureClaudePlugin, lookVersion, pictureKey, wallpaperSvg, writeClaudeLook } from './claude.mjs';
+import { animationsOn, ensureClaudePlugin, lookVersion, pictureKey, wallpaperSvg, writeClaudeLook } from './claude.mjs';
 import { averageWallColor, compileSwarmCss, compileThemeCss, runtimeTheme, themeById } from './themes/compiler.mjs';
 import { averageColor, checkWallpaperSize, lumaGrid, probeMedia, readImageSize, renderImage, renderThumb, renderVideo, videoRenderReady } from './wallpaper/render.mjs';
 import { createWorkshopWatcher, getMimeType, WallpaperVault } from './wallpaper/vault.mjs';
 import { WeLibrary } from './wallpaper/we.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '2.4.7';
+export const VERSION = '2.4.8';
 
 /** Where bundled resources live: next to engine.cjs when packaged, the Tauri resources dir in dev. */
 export function resolveResourcesDir() {
@@ -187,7 +187,9 @@ export class LiveryEngine {
     const glass = t.nav.style === 'glass' ? { blur: Math.max(8, Math.min(40, t.nav.blur)), tint: bg, opacity: 0.42 } : { blur: 0, tint: bg, opacity: 0.78 };
     const ui = { blur: cfg.blur, dim: cfg.dim };
     // The sharp picture (about a minute to code the first time; the colour grid shows meanwhile).
-    const key = this.options?.autoAttach ? pictureKey(file, { dataDir: this.paths.dataDir, res: this.res, log: this.log, done: () => void this.syncClaude().catch(() => undefined) }) : undefined;
+    // Claude draws the sharp picture only with Windows' Animation effects on; otherwise the grid alone.
+    const anim = this.options?.autoAttach ? await animationsOn().catch(() => true) : false;
+    const key = anim ? pictureKey(file, { dataDir: this.paths.dataDir, res: this.res, log: this.log, done: () => void this.syncClaude().catch(() => undefined) }) : undefined;
     const body = { enabled: cfg.enabled !== false && isAppEnabled(cfg, 'claude'), theme, scheme: dark ? 'dark' : 'light', glass, svg, key, ui };
     writeClaudeLook(this.paths.dataDir, { ...body, version: lookVersion(body) });
   }
@@ -737,6 +739,8 @@ export class LiveryEngine {
     if (this.options?.autoAttach) this.autoAttach.start();
     this.telemetry = startTelemetry({ config: () => this.config, version: VERSION, log: this.log });
     void this.syncClaude().catch(() => undefined);
+    // Re-check Claude's look when Windows' Animation effects is switched (it decides sharp picture vs grid).
+    if (this.options?.autoAttach) { this._animTimer = setInterval(() => void this.syncClaude().catch(() => undefined), 30000); this._animTimer.unref?.(); }
     // Install Livery's Claude Code plugin once (real engine only), so Claude Desktop's Code tab follows Livery.
     if (this.options?.autoAttach) setTimeout(() => void ensureClaudePlugin(path.join(this.res, 'claude-plugin'), this.log).then((r) => this.emit('claude', r)).catch(() => undefined), 5000).unref?.();
     return this;
@@ -859,6 +863,7 @@ export class LiveryEngine {
     this.stopped = true;
     clearTimeout(this.loopTimer);
     this.autoAttach?.stop();
+    clearInterval(this._animTimer);
     this.telemetry?.stop();
     for (const t of this.timers) clearTimeout(t);
     this.portWatcher?.close?.();

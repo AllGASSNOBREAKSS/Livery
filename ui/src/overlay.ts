@@ -108,12 +108,15 @@ async function events() {
 
 /** Tells the shell where the orb and panel are, so every other click goes through to the app below. */
 let last = ""
+let lastAt = 0
 function report() {
   const p = W.__LIVERY__?.status()?.panel
   const state = { visible: shown && !!p?.mounted, open: !!p?.open, orb: p?.orb ?? null, panel: p?.panel ?? null }
   const s = JSON.stringify(state)
-  if (s === last) return
+  // on change at once, and every 2 s anyway, so a lost message can never leave the orb hidden
+  if (s === last && Date.now() - lastAt < 2000) return
   last = s
+  lastAt = Date.now()
   void invoke("overlay_hit", { state }).catch(() => undefined)
 }
 

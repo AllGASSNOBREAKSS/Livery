@@ -86,14 +86,24 @@ function encode(cells, cols, rows) {
  * The wallpaper as an SVG Claude can draw: as fine a colour grid as fits Claude's size limit, blurred by Livery's
  * blur setting (a little at 0, just enough to hide the grid), with Livery's opacity and dim on top.
  */
+const svgMemo = new Map();
 export async function wallpaperSvg(file, { blur = 0, dim = 0, opacity = 1, bg = '#000000' } = {}) {
   const src = await pixels(file).catch(() => undefined);
   if (!src) return undefined;
+  const memo = JSON.stringify([file, blur, dim, opacity, bg, src.length]);
+  if (svgMemo.has(memo)) return svgMemo.get(memo);
+  const svg = makeGridSvg(src, { blur, dim, opacity, bg });
+  if (svgMemo.size > 12) svgMemo.clear();
+  svgMemo.set(memo, svg);
+  return svg;
+}
+
+function makeGridSvg(src, { blur, dim, opacity, bg }) {
   for (const [cols, rows] of GRIDS) {
     for (const q of [4, 8, 12]) {
       const body = encode(grid(src, cols, rows, q), cols, rows);
       // Livery's blur is CSS pixels on a ~1920 px wide window; one grid cell is 1920/cols of them.
-      const sd = Math.max(0.45, (blur * cols) / 1920).toFixed(2);
+      const sd = Math.max(0.6, (blur * cols) / 1920).toFixed(2);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cols} ${rows}" preserveAspectRatio="xMidYMid slice">` +
         `<defs><filter id="b" x="0" y="0" width="1" height="1"><feGaussianBlur stdDeviation="${sd}" edgeMode="duplicate"/></filter></defs>` +
         `<rect width="${cols}" height="${rows}" fill="${bg}"/>` +
@@ -195,6 +205,20 @@ function prunePictures(dir) {
     const files = fs.readdirSync(dir).filter((f) => f.endsWith('.svg')).map((f) => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t);
     for (const { f } of files.slice(PIC_KEEP)) fs.rmSync(path.join(dir, f), { force: true });
   } catch { /* best effort */ }
+}
+
+/**
+ * Whether Windows' "Animation effects" is on. With it off, Claude Desktop draws no backdrop shaders, so the coded
+ * picture would show as a flat colour: Livery then sends the colour grid only. Checked at most every 30 s.
+ */
+let animCache = { at: 0, on: true };
+export async function animationsOn() {
+  if (process.platform !== 'win32') return true;
+  if (Date.now() - animCache.at < 30000) return animCache.on;
+  const ps = 'Add-Type -MemberDefinition \'[DllImport("user32.dll")] public static extern bool SystemParametersInfo(uint a, uint b, ref bool c, uint d);\' -Name SPI -Namespace LV; $v=$false; [void][LV.SPI]::SystemParametersInfo(0x1042, 0, [ref]$v, 0); $v';
+  const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 15000 });
+  animCache = { at: Date.now(), on: r.ok ? !/False/i.test(r.out) : animCache.on };
+  return animCache.on;
 }
 
 /** Writes the look file only when its content changed (the plugin polls its mtime). */

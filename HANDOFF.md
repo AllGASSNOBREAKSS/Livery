@@ -154,3 +154,9 @@ npm run release:local
   - The picture is still.
   - After an unclean Claude quit, Desktop may refuse shaders for up to 5 minutes, and then shows the coded SVG's flat colour (Prism KNOWN-ISSUES).
   - A shader wallpaper keeps some GPU busy while the Code tab is visible.
+
+## v2.4.8 — 2026-11-29: Claude fixes after owner report ("orb disappeared, nothing works")
+
+- **Cause 1:** on the owner's PC, Windows **Animation effects is off** (SPI_GETCLIENTAREAANIMATION false). With it off, Claude Desktop runs no backdrop shaders, so the KA2 picture showed as a flat colour. `claude.mjs animationsOn()` (PowerShell SPI check, cached 30 s) now sends `key` only when animations are on; otherwise Claude gets the colour grid. The engine re-syncs Claude every 30 s so that toggling the setting takes effect. The grid SVG is memoised and its minimum blur is 0.6 cell.
+- **Cause 2 (orb):** the tracker trusted its own `shown` flag. It now reads `IsWindowVisible`, re-applies the layer opacity after each show, runs under `catch_unwind`, and logs "claude panel shown/hidden: reason" in shell.log. The page re-sends its hit state every 2 s.
+- **Verified on the owner's screen:** Code tab wallpaper drawn (`isDrawn: true`, `sharp: false`), orb in the corner, and the panel opens with the Wallpaper Engine list.

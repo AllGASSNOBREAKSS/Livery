@@ -38,7 +38,7 @@ pub fn overlay_log(msg: String) {
 #[tauri::command]
 pub fn overlay_hit(app: AppHandle, state: HitState) {
     if let Some(o) = app.try_state::<Overlay>() {
-        *o.hit.lock().unwrap() = state;
+        *o.hit.lock().unwrap_or_else(|e| e.into_inner()) = state;
     }
 }
 
@@ -135,6 +135,7 @@ mod claude {
     }
 
     pub fn still_window(h: HWND) -> bool { unsafe { IsWindow(h) != 0 } }
+    pub fn is_visible(h: HWND) -> bool { unsafe { IsWindowVisible(h) != 0 } }
 
     pub fn set_owner(overlay: HWND, owner: HWND) {
         unsafe { SetWindowLongPtrW(overlay, GWLP_HWNDPARENT, owner as isize); }
@@ -166,9 +167,20 @@ mod claude {
 /// otherwise.
 #[cfg(windows)]
 fn track(app: AppHandle) {
-    std::thread::spawn(move || {
+    std::thread::spawn(move || loop {
+        let a = app.clone();
+        if let Err(e) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || track_loop(a))) {
+            log::warn!("claude panel tracker restarted after: {:?}", e.downcast_ref::<&str>().copied().or(e.downcast_ref::<String>().map(|s| s.as_str())));
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    });
+}
+
+#[cfg(windows)]
+fn track_loop(app: AppHandle) {
+    {
         let mut owner: isize = 0;
-        let mut shown = false;
+        let mut why = String::new();
         let mut passthrough = true;
         let mut layered = false;
         let mut last_geo = (0i32, 0i32, 0u32, 0u32);
@@ -178,7 +190,9 @@ fn track(app: AppHandle) {
             let Some(w) = app.get_webview_window(LABEL) else { std::thread::sleep(Duration::from_secs(1)); continue };
             let Ok(hwnd) = w.hwnd() else { std::thread::sleep(Duration::from_secs(1)); continue };
             let me = hwnd.0 as windows_sys::Win32::Foundation::HWND;
-            let hit = app.state::<Overlay>().hit.lock().unwrap().clone();
+            let hit = app.state::<Overlay>().hit.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            // what the window really shows (Windows also hides owned windows, e.g. while Claude is minimised)
+            let shown = claude::is_visible(me);
 
             // Find Claude's window again every second, or at once when the one we had is gone.
             if found.map_or(true, |h| !claude::still_window(h as _)) || scan_at.elapsed() > Duration::from_secs(1) {
@@ -187,7 +201,9 @@ fn track(app: AppHandle) {
             }
             let target = found.and_then(|_| claude::main_window());
             let Some((ch, r, minimised)) = target.filter(|_| hit.visible) else {
-                if shown { claude::show_quietly(me, false); shown = false; }
+                let now = if target.is_none() { "Claude window not found" } else { "panel not ready" };
+                if why != now { log::info!("claude panel hidden: {now}"); why = now.into(); }
+                if shown { claude::show_quietly(me, false); }
                 std::thread::sleep(Duration::from_millis(if hit.visible { 1000 } else { 300 }));
                 continue;
             };
@@ -196,7 +212,8 @@ fn track(app: AppHandle) {
                 owner = ch as isize;
             }
             if minimised {
-                if shown { claude::show_quietly(me, false); shown = false; }
+                if why != "minimised" { why = "minimised".into(); }
+                if shown { claude::show_quietly(me, false); }
                 std::thread::sleep(Duration::from_millis(250));
                 continue;
             }
@@ -212,7 +229,11 @@ fn track(app: AppHandle) {
                 let _ = w.set_position(PhysicalPosition::new(x, y));
                 last_geo = (x, y, ww, hh);
             }
-            if !shown { claude::show_quietly(me, true); shown = true; }
+            if !shown {
+                claude::show_quietly(me, true);
+                layered = false; // set the layer opacity again after a show
+                if why != "shown" { log::info!("claude panel shown"); why = "shown".into(); }
+            }
 
             // Clicks: the orb and the open panel take them; everything else goes to Claude.
             let (cx, cy) = claude::cursor();
@@ -229,5 +250,5 @@ fn track(app: AppHandle) {
             let busy = claude::foreground() == ch || claude::foreground() == me || claude::owner_of(claude::foreground()) == ch;
             std::thread::sleep(Duration::from_millis(if busy { 33 } else { 120 }));
         }
-    });
+    }
 }
