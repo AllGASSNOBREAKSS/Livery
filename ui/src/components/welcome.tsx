@@ -21,16 +21,16 @@ export function Welcome() {
     else s.patch({ settings: { firstRunDone: true } })
   }
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 backdrop-blur-sm">
-      <section role="dialog" aria-modal="true" aria-label="Welcome to Livery" className="glass flex w-[560px] max-w-[90vw] flex-col gap-5 rounded-3xl bg-neutral-950 p-8">
-        <p className="text-xs tracking-widest text-[#F5D30A] uppercase">Welcome to Livery · {step + 1} of 3</p>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/70">
+      <section role="dialog" aria-modal="true" aria-label="Welcome to Livery" className="flex w-[560px] max-w-[90vw] flex-col gap-5 rounded-[var(--lv-radius)] bg-surface p-8 ring-1 ring-line">
+        <p className="text-xs text-dim">Welcome to Livery · step {step + 1} of 3</p>
         <h2 className="text-2xl font-semibold">{["We found these AI apps", "Your wallpapers", "Pick a theme"][step]}</h2>
         {step === 0 && (found.length
           ? <div className="grid grid-cols-2 gap-3">{found.map((a) => <div key={a.id} className="flex items-center gap-3 text-sm"><BrandLogo id={a.id} size={18} />{a.name}</div>)}</div>
-          : <p className="text-sm text-white/65">No supported AI apps found yet. They show up as soon as you install one.</p>)}
-        {step === 1 && <p className="text-sm text-white/65">{ready ? `${ready} Wallpaper Engine wallpapers are ready.` : s.we.emptyNotice || "No Wallpaper Engine library found. You can add your own images later."}</p>}
+          : <p className="text-sm text-dim">No supported AI apps found yet. They show up as soon as you install one.</p>)}
+        {step === 1 && <p className="text-sm text-dim">{ready ? `${ready} Wallpaper Engine wallpapers are ready.` : s.we.emptyNotice || "No Wallpaper Engine library found. You can add your own images later."}</p>}
         {step === 2 && (
-          <select aria-label="Welcome theme" value={s.themeId} onChange={(e) => s.setTheme(e.target.value)} className="rounded-xl border border-white/20 bg-neutral-900 p-3">
+          <select aria-label="Welcome theme" value={s.themeId} onChange={(e) => s.setTheme(e.target.value)} className="rounded-[6px] border border-line bg-raised p-3">
             {THEMES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         )}

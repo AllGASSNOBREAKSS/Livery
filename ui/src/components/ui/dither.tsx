@@ -512,6 +512,12 @@ export type DitherProps = Omit<ComponentProps<"div">, "children" | "color"> &
      * @default false
      */
     interactive?: boolean
+    /**
+     * Hold the current frame and stop the frame loop, for example while the
+     * window is unfocused.
+     * @default false
+     */
+    paused?: boolean
   }
 
 type Rgba = [number, number, number, number]
@@ -1465,6 +1471,7 @@ export function Dither({
   speed = 1,
   fps = 30,
   interactive = false,
+  paused = false,
   className,
   style,
   ref,
@@ -1491,10 +1498,16 @@ export function Dither({
     speed,
     fps,
     interactive,
+    paused,
   })
   useEffect(() => {
-    live.current = { stops, matrix: dither, intensity, speed, fps, interactive }
+    live.current = { stops, matrix: dither, intensity, speed, fps, interactive, paused }
   })
+  // Restarts or stops the frame loop when `paused` changes.
+  const resync = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    resync.current?.()
+  }, [paused])
   const repaint = useRef<(() => void) | null>(null)
   // Kept across rebuilds, so a field that scrolls back into view resumes.
   const clock = useRef(0)
@@ -1647,7 +1660,11 @@ export function Dither({
     // Otherwise hold the last frame.
     const sync = () => {
       const running =
-        ready && !stopped && !document.hidden && !reducedMotion.matches
+        ready &&
+        !stopped &&
+        !document.hidden &&
+        !reducedMotion.matches &&
+        !live.current.paused
       if (running && !frame) {
         previous = 0
         frame = requestAnimationFrame(tick)
@@ -1806,6 +1823,7 @@ export function Dither({
     frameData.stops = resolve()
     resize()
     sync()
+    resync.current = sync
     watchRatio()
     resizeObserver.observe(root)
     themeObserver.observe(document.documentElement, {
@@ -1829,6 +1847,7 @@ export function Dither({
 
     return () => {
       disposed = true
+      resync.current = null
       cancelAnimationFrame(frame)
       cancelAnimationFrame(retry)
       cancelAnimationFrame(paintFrame)

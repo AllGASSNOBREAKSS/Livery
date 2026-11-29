@@ -11,12 +11,12 @@ import { useStore, type Background } from "@/store"
 import { UPLOAD_RULES, validateWallpaper } from "@/lib/upload"
 import { cn } from "@/lib/utils"
 import { PageHeader, Panel } from "./common"
-import { CurrentWallpaper, Thumb } from "./preview"
+import { LivePreview, Thumb } from "./preview"
 
 function Range({ id, label, value, unit, max, onChange }: { id: string; label: string; value: number; unit: string; max: number; onChange: (n: number) => void }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between text-[13px]"><Label htmlFor={id}>{label}</Label><span className="font-mono text-[12px] text-white/60 tabular-nums">{value}{unit}</span></div>
+      <div className="flex items-center justify-between text-[13px]"><Label htmlFor={id}>{label}</Label><span className="font-mono text-[12px] text-dim tabular-nums">{value}{unit}</span></div>
       <Slider id={id} aria-label={label} value={[value]} min={0} max={max} step={1} onValueChange={(v) => onChange(v[0])} />
     </div>
   )
@@ -25,10 +25,10 @@ function Range({ id, label, value, unit, max, onChange }: { id: string; label: s
 function Tile({ bg, active, onPick }: { bg: Background; active: boolean; onPick: () => void }) {
   return (
     <button type="button" onClick={onPick} aria-pressed={active} aria-label={bg.label} title={bg.label}
-      className={cn("group relative h-[120px] overflow-hidden rounded-2xl border bg-black text-left", active ? "border-[#F5D30A]" : "border-white/10 hover:border-white/35")}>
-      <Thumb bg={bg} className="transition duration-700 group-hover:scale-105" />
-      {bg.badge && <span className="absolute top-2 left-2 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-medium text-white/85 backdrop-blur">{bg.badge}</span>}
-      {active && <span className="absolute top-2 right-2 grid size-5 place-items-center rounded-full bg-[#F5D30A] text-black"><Check className="size-3" /></span>}
+      className={cn("group relative h-[120px] overflow-hidden rounded-[var(--lv-radius)] bg-black text-left ring-1", active ? "ring-2 ring-hot" : "ring-line hover:ring-dim")}>
+      <Thumb bg={bg} className="transition-transform duration-700 group-hover:scale-105 motion-reduce:transition-none" />
+      {bg.badge && <span className="absolute top-2 left-2 rounded-full bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white/90">{bg.badge}</span>}
+      {active && <span className="absolute top-2 right-2 grid size-5 place-items-center rounded-full bg-hot text-on-hot"><Check className="size-3" /></span>}
       <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/85 to-transparent px-3 pt-6 pb-2 text-[12px] font-medium text-white">{bg.label}</span>
     </button>
   )
@@ -36,12 +36,12 @@ function Tile({ bg, active, onPick }: { bg: Background; active: boolean; onPick:
 
 function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-3 rounded-[var(--lv-radius)] bg-surface p-4 ring-1 ring-line">
       <div className="flex items-end justify-between gap-4">
         <h2 className="text-[15px] font-semibold">{title}</h2>
         {note}
       </div>
-      <div className="grid grid-cols-4 gap-3">{children}</div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3">{children}</div>
     </section>
   )
 }
@@ -65,31 +65,32 @@ export function WallpapersView() {
   async function rescan() {
     setScanning(true)
     try { await api("/api/we/scan", "POST", {}); await s.refresh() }
-    catch (e) { toast.error((e as Error).message) }
+    catch (e) { toast.error(`Could not look for wallpapers: ${(e as Error).message}. Try again in a moment.`) }
     finally { setScanning(false) }
   }
 
   return (
-    <div className="flex flex-col pb-8">
-      <PageHeader eyebrow="Wallpapers" title="Pick a background.">
+    <>
+      <PageHeader title="Wallpapers"
+        right={<Button className="h-9 rounded-[6px] px-4 font-semibold" disabled={uploading} onClick={() => input.current?.click()}><Upload /> {uploading ? "Adding…" : "Upload a wallpaper"}</Button>}>
         Click any picture to use it behind your AI apps.
       </PageHeader>
 
-      <div className="flex flex-col gap-8 px-8">
-        <Panel className="overflow-hidden p-0">
-          <CurrentWallpaper className="h-[320px]" />
-          <div className="grid grid-cols-12 items-center gap-6 border-t border-white/10 px-5 py-4">
-            <div className="col-span-4 flex flex-col gap-3">
+      <div className="flex flex-col gap-4">
+        <Panel flush className="overflow-hidden">
+          <LivePreview className="h-[300px]" />
+          <div className="grid grid-cols-1 items-center gap-6 px-5 pb-4 @3xl:grid-cols-12">
+            <div className="flex flex-col gap-3 @3xl:col-span-4">
               <div className="flex min-w-0 flex-col">
                 <span className="text-[15px] font-semibold">{s.theme.name}</span>
-                <span className="truncate text-[12px] text-white/55">{c.backdrop && current ? current.label : `${s.theme.name} art`}</span>
+                <span className="truncate text-[12px] text-dim">{c.backdrop && current ? current.label : `${s.theme.name} art`}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Switch id="backdrop" checked={c.backdrop} onCheckedChange={(backdrop) => s.patch({ backdrop })} />
                 <Label htmlFor="backdrop" className="text-[13px]">Wallpaper backdrop</Label>
               </div>
             </div>
-            <div className={cn("col-span-8 grid grid-cols-3 gap-5", !c.backdrop && "pointer-events-none opacity-40")}>
+            <div className={cn("grid grid-cols-3 gap-5 @3xl:col-span-8", !c.backdrop && "pointer-events-none opacity-40")}>
               <Range id="opacity" label="Opacity" value={c.opacity} unit="%" max={100} onChange={(opacity) => s.patch({ opacity })} />
               <Range id="blur" label="Blur" value={c.blur} unit="px" max={40} onChange={(blur) => s.patch({ blur })} />
               <Range id="dim" label="Dim" value={c.dim} unit="%" max={80} onChange={(dim) => s.patch({ dim })} />
@@ -98,24 +99,24 @@ export function WallpapersView() {
         </Panel>
 
         <Section title="Wallpaper Engine"
-          note={<Button size="sm" variant="outline" className="rounded-lg" onClick={rescan} disabled={scanning}><RefreshCw className={cn(scanning && "animate-spin")} /> Look again</Button>}>
+          note={<Button size="sm" variant="outline" className="rounded-[6px]" onClick={rescan} disabled={scanning}><RefreshCw className={cn(scanning && "animate-spin")} /> Look again</Button>}>
           {we.length === 0 && (
-            <div className="col-span-4 glass-flat rounded-2xl p-6 text-[13px] text-white/65">
+            <div className="col-span-full rounded-[var(--lv-radius)] bg-raised p-5 text-[13px] text-dim ring-1 ring-line">
               <p>{s.we.scanning || scanning ? "Looking for your Wallpaper Engine library…" : s.we.emptyNotice || "No Wallpaper Engine library found. Your Wallpaper Engine wallpapers show up here on their own."}</p>
-              {!s.we.scanning && !scanning && <Button variant="outline" className="mt-3 rounded-xl" onClick={() => void openUrl("steam://url/SteamWorkshopPage/431960").catch(() => {})}>Open Steam Workshop</Button>}
+              {!s.we.scanning && !scanning && <Button variant="outline" className="mt-3 rounded-[6px]" onClick={() => void openUrl("steam://url/SteamWorkshopPage/431960").catch(() => {})}>Open Steam Workshop</Button>}
             </div>
           )}
           {we.map((b) => <Tile key={b.id} bg={b} active={c.backdrop && c.wallpaper === b.id} onPick={() => s.pickBackground(b.id)} />)}
         </Section>
 
-        <Section title="My images" note={<span className="text-[12px] text-white/50">{UPLOAD_RULES}</span>}>
+        <Section title="My images" note={<span className="text-[12px] text-dim">{UPLOAD_RULES}</span>}>
           <button type="button" aria-label="Upload" disabled={uploading} onClick={() => input.current?.click()}
             onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
             onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f) void add(f) }}
-            className={cn("flex h-[120px] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed text-[13px] transition", drag ? "border-[#F5D30A] bg-[#F5D30A]/5" : "border-white/15 hover:border-white/35")}>
-            <Upload className="size-5 text-white/60" />
+            className={cn("flex h-[120px] flex-col items-center justify-center gap-2 rounded-[var(--lv-radius)] border-2 border-dashed bg-raised text-[13px] transition-colors", drag ? "border-hot" : "border-line hover:border-dim")}>
+            <Upload className="size-5 text-dim" />
             <span className="font-medium">{uploading ? "Adding…" : "Upload"}</span>
-            <span className="text-[11px] text-white/45">or drop a file here</span>
+            <span className="text-[11px] text-dim">or drop a file here</span>
           </button>
           <input ref={input} type="file" accept="image/*,video/*" className="hidden" data-testid="upload-input" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void add(f) }} />
           {mine.map((b) => <Tile key={b.id} bg={b} active={c.backdrop && c.wallpaper === b.id} onPick={() => s.pickBackground(b.id)} />)}
@@ -125,6 +126,6 @@ export function WallpapersView() {
           {builtin.map((b) => <Tile key={b.id} bg={b} active={c.backdrop && c.wallpaper === b.id} onPick={() => s.pickBackground(b.id)} />)}
         </Section>
       </div>
-    </div>
+    </>
   )
 }

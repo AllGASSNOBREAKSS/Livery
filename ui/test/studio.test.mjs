@@ -47,8 +47,40 @@ test('Studio has five plain pages, applies themes and wallpapers, and never show
 
   // Apps and Settings render in plain language.
   await nav('Apps').click();await page.getByText('No supported AI apps found on this PC yet.').waitFor();
+  await page.getByText('Your AI apps.',{exact:false}).waitFor();
   await nav('Settings').click();await page.getByText('Start with Windows').waitFor();
   for(const gone of ['Command palette','Full genie','Cap blur'])assert.ok(!(await body()).includes(gone),`"${gone}" must not appear`);
+
+  // App looks: Paddock by default; Cockpit and Swatchbook apply at once, persist in Studio and in the engine,
+  // and keep the same five pages and the live preview.
+  const look=async()=>await page.evaluate(()=>document.documentElement.dataset.look);
+  assert.equal(await look(),'paddock');
+  await page.getByText('0 of 8 apps themed',{exact:true}).first().waitFor();
+  for(const [name,id] of [['Cockpit','cockpit'],['Swatchbook','swatch'],['Paddock','paddock']]){
+   await nav('Settings').click();
+   const radio=page.getByRole('radio',{name,exact:true});await radio.click();
+   assert.equal(await look(),id,`${name} applies at once`);
+   assert.equal(await radio.getAttribute('aria-checked'),'true');
+   assert.equal(await page.evaluate(()=>localStorage.getItem('livery:look')),id);
+   await page.waitForTimeout(400);assert.equal(engine.config.settings.look,id,`${name} is sent to the engine`);
+   await page.reload();await page.getByRole('navigation',{name:'Pages'}).waitFor();
+   assert.equal(await look(),id,`${name} survives a reload`);
+   const pages=(await page.getByRole('navigation',{name:'Pages'}).getByRole('button').allInnerTexts()).map(t=>t.trim());
+   assert.deepEqual(pages,['Home','Themes','Wallpapers','Apps','Settings'],`${name} keeps the five pages`);
+   await nav('Themes').click();await page.getByRole('button',{name:'Comic Pop theme',exact:true}).waitFor();await page.waitForTimeout(300);
+   assert.equal(await page.getByRole('button',{name:/ theme$/}).count(),7,`${name} shows seven themes`);
+   await page.getByRole('button',{name:'Blueprint theme',exact:true}).click();
+   await page.getByRole('img',{name:'Live preview: Blueprint',exact:true}).waitFor({timeout:2000});
+   assert.equal(await page.getByTestId('dither').count(),1,`${name} has one dither layer`);
+   assert.ok(await page.getByTestId('wordmark').isVisible());
+   for(const gone of ['Tweaks','Search themes','Ctrl K','Library on disk','Low-res'])assert.ok(!(await body()).includes(gone),`"${gone}" must not appear in ${name}`);
+  }
+  if(await look()==='cockpit')await page.getByText('THEMED',{exact:true}).waitFor();
+
+  // Keyboard only: Tab reaches the page buttons and Enter opens a page.
+  await nav('Home').focus();await page.keyboard.press('Tab');await page.keyboard.press('Enter');
+  await page.getByText('Seven looks.',{exact:false}).waitFor();
+  assert.equal(await nav('Themes').getAttribute('aria-current'),'page');
   assert.deepEqual(errors,[]);
 
   // A page that throws shows a card with Reload, never a white screen.

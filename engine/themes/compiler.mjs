@@ -158,6 +158,7 @@ ${P} body { isolation: isolate; color: var(--lv-text); }
 
 /* Leftover opaque containers found by the sweep. */
 ${P} [data-livery-clear] { background: transparent !important; background-color: transparent !important; background-image: none !important; box-shadow: none !important; border-color: var(--lv-line) !important; }
+${P} [data-livery-clear="sticky"] { background: var(--lv-sticky) !important; }
 ${P} [data-livery-clear]:is(a, button, [role="button"], [role="option"], [role="treeitem"], [role="menuitem"], [role="tab"], [role="row"], li):hover { background: var(--lv-hover) !important; }
 ${P} [data-livery-region="nav"] :is(a, button, [role="button"], [role="treeitem"], [role="option"], [role="link"]):not([data-livery-sel]):hover { background-color: var(--lv-hover) !important; }
 ${P} [data-livery-clear]${SELECTED} { background: var(--lv-sel) !important; background-image: none !important; }

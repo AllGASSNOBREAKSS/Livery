@@ -19,9 +19,9 @@ export function BrandLogo({ id, size = 20, className, tile = false, dim = false 
   const mark = svg
     ? <span aria-hidden className="block" style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: sized(svg) }} />
     : <span className="font-semibold">{id[0]?.toUpperCase()}</span>
-  if (!tile) return <span className={cn("inline-grid place-items-center text-white", dim && "opacity-40 grayscale", className)}>{mark}</span>
+  if (!tile) return <span className={cn("inline-grid place-items-center", dim && "opacity-40 grayscale", className)}>{mark}</span>
   return (
-    <span className={cn("grid shrink-0 place-items-center rounded-[11px] border border-white/12 bg-gradient-to-b from-white/14 to-white/4 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.18)]", dim && "opacity-45 grayscale", className)}
+    <span className={cn("grid shrink-0 place-items-center rounded-[8px] bg-raised ring-1 ring-line", dim && "opacity-45 grayscale", className)}
       style={{ width: size + 18, height: size + 18 }}>
       {mark}
     </span>

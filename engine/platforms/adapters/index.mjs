@@ -15,7 +15,7 @@ const EMPTY = { regions: {}, preserve: [], css: '' };
 /** The part of an adapter the runtime needs (selectors only). */
 export function adapterFor(platformId) {
   const a = ADAPTERS[platformId] || EMPTY;
-  return { regions: a.regions || {}, preserve: a.preserve || [] };
+  return { regions: a.regions || {}, preserve: a.preserve || [], noGeometry: a.noGeometry || [] };
 }
 
 export function adapterCss(platformId) {

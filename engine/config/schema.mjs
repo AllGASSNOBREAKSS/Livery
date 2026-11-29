@@ -31,6 +31,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   weAutoDiscover: true,
   weCustomPaths: [],
   firstRunDone: false,
+  /** Studio's own look: paddock | cockpit | swatch */
+  look: 'paddock',
 });
 
 export const DEFAULT_CONFIG = Object.freeze({
@@ -101,6 +103,7 @@ function validateSettings(raw) {
     weAutoDiscover: asBoolean(src.weAutoDiscover, d.weAutoDiscover),
     weCustomPaths: paths,
     firstRunDone: asBoolean(src.firstRunDone, d.firstRunDone),
+    look: ['paddock', 'cockpit', 'swatch'].includes(src.look) ? src.look : d.look,
   };
 }
 

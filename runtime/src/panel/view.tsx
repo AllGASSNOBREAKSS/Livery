@@ -4,40 +4,53 @@ import { THEMES } from "../../../shared/themes"
 import { blobUrl, need, onBlob } from "../blobs"
 import { send } from "../bridge"
 import { setExtraBlur } from "../perf"
-import type { PanelBg, Payload } from "../types"
+import type { PanelBg, PanelState, Payload } from "../types"
+import { Genie, STRIPS, type Geometry } from "./genie"
+import { Mark, type MarkId } from "./marks"
 import css from "./panel.css"
 
 /**
- * The corner panel: Theme | Wallpaper. Always mounted (visibility:hidden while closed).
- * Open: scale(.6) translateY(12px) + opacity 0 -> 1 in 220 ms with a slight spring; close is the
- * reverse in 160 ms. Only transform and opacity animate; the backdrop blur is added after the open
- * animation and removed before the close starts. Opening and closing never re-render Preact and
- * never read layout.
+ * The corner panel (v2.2): header with mark, "Livery", the app chip and close; a status line; Theme |
+ * Wallpaper tabs; footer "Open Livery". States: ready, working (applying), needs you (one action).
+ * It follows Studio's App look (skin). Opening and closing use the 40-strip genie in ./genie.ts.
  */
-const BAYER = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21]
-function Grain({ cls = "" }: { cls?: string }) {
-  const cells = []
-  for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) {
-    const x = (i + 0.5) / 12 - 0.5, y = (j + 0.5) / 12 - 0.5, l = Math.max(0, Math.min(1, 1 - (x + y + 0.55)))
-    if (Math.hypot(x, y) <= 0.5 && l > BAYER[(j % 8) * 8 + (i % 8)] / 64) cells.push(<rect x={4 + i * 56 / 12} y={4 + j * 56 / 12} width={56 / 12 - 0.8} height={56 / 12 - 0.8} rx=".6" fill={l > 0.78 ? "#f5d30a" : "#fff"} />)
-  }
-  return <svg class={cls} viewBox="0 0 64 64" aria-hidden="true"><g class="mark">{cells}</g></svg>
+type Skin = { font: string; glass: string; solid: string; edge: string; shadow: string; text: string; muted: string; line: string; accent: string; onAccent: string; onText: string; radius: number; rowRadius: number; mark: MarkId; ink: string }
+
+const SKINS: Record<string, Skin> = {
+  paddock: { font: '"Archivo Variable", "Segoe UI Variable Text", "Segoe UI", system-ui', glass: "rgba(28,29,34,.74)", solid: "#262a3c", edge: "inset 0 1px 0 rgba(255,255,255,.12), inset 0 0 0 1px rgba(255,255,255,.07)", shadow: "0 18px 50px rgba(0,0,0,.38), 0 2px 8px rgba(0,0,0,.25)", text: "#F2F2EF", muted: "rgba(242,242,239,.6)", line: "rgba(255,255,255,.08)", accent: "#F5C400", onAccent: "#16171B", onText: "#16171B", radius: 20, rowRadius: 7, mark: "disc", ink: "#F2F2EF" },
+  cockpit: { font: '"IBM Plex Sans", "Segoe UI", system-ui', glass: "rgba(30,33,28,.76)", solid: "#272b38", edge: "inset 0 1px 0 rgba(255,255,255,.1), inset 0 0 0 1px rgba(255,255,255,.06)", shadow: "0 18px 50px rgba(0,0,0,.38), 0 2px 8px rgba(0,0,0,.25)", text: "#E9ECE3", muted: "rgba(233,236,227,.58)", line: "rgba(255,255,255,.07)", accent: "#FFB800", onAccent: "#181A17", onText: "#181A17", radius: 14, rowRadius: 4, mark: "bezel", ink: "#E9ECE3" },
+  swatch: { font: '"Instrument Sans Variable", "Segoe UI", system-ui', glass: "rgba(255,255,255,.76)", solid: "#dcdfeb", edge: "inset 0 1px 0 rgba(255,255,255,.95), inset 0 0 0 1px rgba(18,19,22,.06)", shadow: "0 18px 50px rgba(0,0,0,.38), 0 2px 8px rgba(0,0,0,.25)", text: "#121316", muted: "rgba(18,19,22,.58)", line: "rgba(18,19,22,.07)", accent: "#F2C200", onAccent: "#121316", onText: "#FFFFFF", radius: 22, rowRadius: 9, mark: "stripe", ink: "#121316" },
 }
+const KIND: Record<string, string> = { glass: "Glass", static: "Static", retro: "Retro", gaming: "Gaming", anime: "Anime", comic: "Comic" }
+const GROUP: Record<string, string> = { we: "Wallpaper Engine", upload: "My images", builtin: "Built-in" }
+const W = 320, EDGE = 16, ORB = 46
 
 let host: HTMLDivElement | null = null
 let root: ShadowRoot | null = null
 let current: Payload | null = null
-let api: { toggle(): void; refresh(): void; isOpen(): boolean; busy(): boolean } | null = null
+let api: { toggle(): void; refresh(): void; isOpen(): boolean; busy(): boolean; pose(p: number): void; frames(): number[] } | null = null
+let working = false
+let workTimer = 0
 
-export function panelStatus() { return { mounted: !!host?.isConnected, open: api?.isOpen() ?? false, animating: api?.busy() ?? false } }
+function patch(v: Record<string, unknown>) {
+  working = true
+  clearTimeout(workTimer)
+  workTimer = setTimeout(() => { working = false; api?.refresh() }, 4000) as unknown as number
+  send({ type: "patch", patch: v })
+  api?.refresh()
+}
+
+export function panelStatus() { return { mounted: !!host?.isConnected, open: api?.isOpen() ?? false, animating: api?.busy() ?? false, frames: api?.frames() ?? [] } }
+/** Test hook: render one exact genie pose (0 closed … 1 open). */
+export function panelPose(p: number) { api?.pose(p) }
 
 export function mountPanel(p: Payload) {
   current = p
   if (!p.orb || !p.panel) { unmountPanel(); return }
-  if (host?.isConnected) { api?.refresh(); return }
+  if (host?.isConnected) { working = false; api?.refresh(); return }
   host = document.createElement("div")
   host.id = "livery-panel-host"
-  host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:transparent;outline:none;border:0;isolation:isolate"
+  host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:transparent;outline:none;border:0"
   document.documentElement.appendChild(host)
   root = host.attachShadow({ mode: "closed" })
   try { const s = new CSSStyleSheet(); s.replaceSync(css); root.adoptedStyleSheets = [s] } catch { const s = document.createElement("style"); s.textContent = css; root.appendChild(s) }
@@ -48,6 +61,7 @@ export function mountPanel(p: Payload) {
 
 export function updatePanel(p: Payload) {
   current = p
+  working = false
   if (!p.orb || !p.panel) { unmountPanel(); return }
   if (!host?.isConnected) mountPanel(p)
   else api?.refresh()
@@ -62,100 +76,189 @@ export function unmountPanel() {
 
 export function togglePanel() { if (!api) return false; api.toggle(); return true }
 
-const ROW = 40, HEAD = 26
-type Row = { kind: "head"; label: string; y: number } | { kind: "bg"; bg: PanelBg; y: number }
+type Model = { st: PanelState; tab: "theme" | "wallpaper"; sk: Skin; appId: string; working: boolean }
 
-function rowsOf(list: PanelBg[]): { rows: Row[]; height: number } {
-  const rows: Row[] = []
-  let y = 4
-  for (const [group, label] of [["we", "Wallpaper Engine"], ["upload", "My images"], ["builtin", "Built-in"]] as const) {
-    const items = list.filter((b) => b.group === group)
-    if (!items.length) continue
-    rows.push({ kind: "head", label, y }); y += HEAD
-    for (const bg of items) { rows.push({ kind: "bg", bg, y }); y += ROW }
+function Slider({ label, k, value, max, unit, sk, ghost }: { label: string; k: "opacity" | "blur" | "dim"; value: number; max: number; unit: string; sk: Skin; ghost?: boolean }) {
+  const [v, setV] = useState(value)
+  const timer = useRef(0)
+  useEffect(() => setV(value), [value])
+  const pct = (v / max) * 100
+  return <label class="slider" style={{ color: sk.text }}>
+    <span class="row"><span>{label}</span><span style={{ color: sk.muted }} class="num">{v}{unit}</span></span>
+    <span class="track"><span class="rail" style={{ background: sk.line }} /><span class="fill" style={{ width: `${pct}%`, background: sk.accent }} /><span class="knob" style={{ left: `${pct}%` }} />
+      {!ghost && <input type="range" min="0" max={max} value={v} aria-label={label} onInput={(e) => { const n = Number(e.currentTarget.value); setV(n); clearTimeout(timer.current); timer.current = setTimeout(() => patch({ [k]: n }), 120) as unknown as number }} />}
+    </span>
+  </label>
+}
+
+function Thumb({ bg, size }: { bg?: PanelBg; size: string }) {
+  const src = bg?.thumb ? blobUrl(bg.thumb) : undefined
+  return src ? <img class={size} src={src} alt="" /> : <span class={`${size} ph`} />
+}
+
+/** Panel body. `ghost` renders a static copy for the genie strips: no focusables, no ids, opaque backing. */
+function Body({ m, ghost = false, close, setTab }: { m: Model; ghost?: boolean; close?: () => void; setTab?: (t: Model["tab"]) => void }) {
+  const { st, sk } = m
+  const theme = THEMES.find((t) => t.id === st.themeId) || THEMES[0]
+  const att = st.attention
+  const status = m.working ? { dot: sk.accent, text: `Applying ${theme.name}…`, pulse: true } : att ? { dot: "#ff8a3d", text: "Needs your attention", pulse: false } : { dot: "#3ddc84", text: `${theme.name} is on`, pulse: false }
+  const active = st.backgrounds.find((b) => b.id === st.wallpaper)
+  const grid = [...(active ? [active] : []), ...st.backgrounds.filter((b) => b !== active)].slice(0, 8)
+  const logo = blobUrl(`logo:${m.appId}`)
+  const tabs = ["theme", "wallpaper"] as const
+  const onTabKey = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+    e.preventDefault()
+    const next = m.tab === "theme" ? "wallpaper" : "theme"
+    setTab?.(next)
+    requestAnimationFrame(() => (root?.querySelector(`.real [data-tab="${next}"]`) as HTMLElement | null)?.focus())
   }
-  return { rows, height: y + 4 }
+  const onRowKey = (e: KeyboardEvent) => {
+    const rows = [...(root?.querySelectorAll<HTMLElement>(".real .trow") || [])]
+    const i = rows.indexOf(e.currentTarget as HTMLElement)
+    const j = e.key === "ArrowDown" ? (i + 1) % rows.length : e.key === "ArrowUp" ? (i - 1 + rows.length) % rows.length : e.key === "Home" ? 0 : e.key === "End" ? rows.length - 1 : -1
+    if (j < 0) return
+    e.preventDefault()
+    rows.forEach((r, k) => r.setAttribute("tabindex", k === j ? "0" : "-1"))
+    rows[j].focus()
+  }
+  const El = (ghost ? "div" : "button") as "button"
+  return <div class="shell lv-blur" style={{ fontFamily: sk.font, color: sk.text, borderRadius: `${sk.radius}px`, background: ghost ? sk.solid : sk.glass, boxShadow: `${sk.edge}, ${sk.shadow}` }}>
+    <div class="head">
+      <Mark id={sk.mark} size={22} ink={sk.ink} />
+      <span class="title">Livery</span>
+      <span class="chip" style={{ background: sk.line }}>
+        {logo ? <img src={logo} alt="" width={13} height={13} /> : null}
+        <span>{st.appName}</span>
+        <span class={status.pulse ? "dot pulse" : "dot"} style={{ background: status.dot }} />
+      </span>
+      {ghost ? <span class="close" style={{ color: sk.muted }}>×</span> : <button class="close" aria-label="Close panel" onClick={close} style={{ color: sk.muted }}>×</button>}
+    </div>
+    <div class="status" style={{ color: sk.muted }} role={ghost ? undefined : "status"}>{status.text}</div>
+    {m.working && <div class="bar" style={{ background: sk.line }}><div class="indet" style={{ background: sk.accent }} /></div>}
+    {att && !m.working && <div class="notice">
+      <span class="warn">!</span>
+      <span class="ntext"><span>{att.text}</span>
+        {ghost ? <span class="nbtn" style={{ background: sk.accent, color: sk.onAccent }}>{att.label}</span> : <button class="nbtn" style={{ background: sk.accent, color: sk.onAccent }} onClick={() => send({ type: att.action })}>{att.label}</button>}
+      </span>
+    </div>}
+    <div class="tabs" style={{ background: sk.line }} role={ghost ? undefined : "tablist"}>
+      {tabs.map((t) => ghost
+        ? <div class="tab" style={m.tab === t ? { background: sk.accent, color: sk.onAccent } : { color: sk.muted }}>{t === "theme" ? "Theme" : "Wallpaper"}</div>
+        : <button class="tab" role="tab" data-tab={t} aria-selected={m.tab === t} tabIndex={m.tab === t ? 0 : -1} onClick={() => setTab?.(t)} onKeyDown={onTabKey} style={m.tab === t ? { background: sk.accent, color: sk.onAccent } : { color: sk.muted }}>{t === "theme" ? "Theme" : "Wallpaper"}</button>)}
+    </div>
+    <div class={m.working ? "body dim" : "body"} role={ghost ? undefined : "tabpanel"}>
+      {m.tab === "theme" && <div class="trows" role={ghost ? undefined : "listbox"} aria-label={ghost ? undefined : "Themes"}>
+        {THEMES.map((t) => {
+          const on = t.id === st.themeId
+          return <El class="trow" role={ghost ? undefined : "option"} aria-selected={ghost ? undefined : on} tabIndex={ghost ? undefined : on ? 0 : -1} onKeyDown={ghost ? undefined : onRowKey} onClick={ghost ? undefined : () => patch({ themeId: t.id })} style={{ borderRadius: `${sk.rowRadius}px`, background: on ? sk.line : "transparent", color: sk.text }}>
+            <span class="sw" style={{ background: t.wall }} />
+            <span class="tname">{t.name}</span>
+            <span class="kind" style={{ color: sk.muted }}>{KIND[t.kind] || t.kind}</span>
+            <span class="check" style={{ color: sk.accent }}>{on ? "✓" : ""}</span>
+          </El>
+        })}
+      </div>}
+      {m.tab === "wallpaper" && <div class="wall">
+        <div class="row"><span>Wallpaper backdrop</span>
+          {ghost ? <span class="switch" style={{ background: st.backdrop ? sk.accent : sk.line }}><span class="k" style={{ left: st.backdrop ? "18px" : "2px" }} /></span>
+            : <button class="switch" role="switch" aria-checked={st.backdrop} aria-label="Wallpaper backdrop" onClick={() => patch({ backdrop: !st.backdrop })} style={{ background: st.backdrop ? sk.accent : sk.line }}><span class="k" style={{ left: st.backdrop ? "18px" : "2px" }} /></button>}
+        </div>
+        <div class="current" style={{ background: sk.line }}>
+          <Thumb bg={active} size="cthumb" />
+          <span class="cinfo"><span class="cname">{active ? active.label : `${theme.name} art`}</span><span class="cmeta" style={{ color: sk.muted }}>{active ? `${GROUP[active.group]}${active.badge ? ` · ${active.badge}` : ""}` : "Theme"}</span></span>
+          {st.backdrop && active && <span class="playing">Playing</span>}
+        </div>
+        <div class="grid">
+          {grid.map((b) => ghost
+            ? <span class="gthumb" style={{ outline: b.id === st.wallpaper ? `2px solid ${sk.accent}` : "none" }}><Thumb bg={b} size="gimg" /></span>
+            : <button class="gthumb" aria-label={b.label} title={b.label} onClick={() => patch({ wallpaper: b.id, backdrop: true })} style={{ outline: b.id === st.wallpaper ? `2px solid ${sk.accent}` : "none" }}><Thumb bg={b} size="gimg" /></button>)}
+          {!grid.length && <span class="hint" style={{ color: sk.muted }}>No wallpapers yet. Add some in Livery.</span>}
+        </div>
+        <Slider sk={sk} ghost={ghost} label="Opacity" k="opacity" value={st.opacity} max={100} unit="%" />
+        <Slider sk={sk} ghost={ghost} label="Blur" k="blur" value={st.blur} max={40} unit=" px" />
+        <Slider sk={sk} ghost={ghost} label="Dim" k="dim" value={st.dim} max={80} unit="%" />
+      </div>}
+    </div>
+    <div class="foot">
+      <El class="open" onClick={ghost ? undefined : () => send({ type: "open-studio" })} style={{ background: sk.text, color: sk.onText }}>Open Livery ↗</El>
+    </div>
+  </div>
 }
 
 function Panel() {
   const [, rerender] = useState(0)
   const [tab, setTab] = useState<"theme" | "wallpaper">("theme")
-  const [listOpen, setListOpen] = useState(false)
-  const [scroll, setScroll] = useState(0)
-  const place = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null), orb = useRef<HTMLButtonElement>(null)
-  const s = useRef({ open: false, animating: false, queued: null as boolean | null, stale: false })
-  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+  const real = useRef<HTMLDivElement>(null), wrap = useRef<HTMLDivElement>(null), orb = useRef<HTMLButtonElement>(null)
+  const strips = useRef<HTMLDivElement[]>([])
+  const genie = useRef<Genie | null>(null)
+  const ghostKey = useRef("")
   const p = current!, st = p.panel!
-  const [corner, setCorner] = useState(() => { try { return localStorage.getItem(`livery:orb:${p.platformId}`) || "br" } catch { return "br" } })
-  const patch = (v: Record<string, unknown>) => send({ type: "patch", patch: v })
+  const sk = SKINS[st.look || "paddock"] || SKINS.paddock
+  const [left, setLeft] = useState(() => { try { return localStorage.getItem(`livery:orb:${p.platformId}`)?.includes("l") ?? false } catch { return false } })
+  const model: Model = { st, tab, sk, appId: p.platformId, working }
+
+  const geom = (): Geometry => {
+    const h = Math.min(470, innerHeight - 100)
+    const x = left ? EDGE : innerWidth - EDGE - W, y = innerHeight - 74 - h
+    const tx = left ? 20 + ORB / 2 : innerWidth - 20 - ORB / 2, ty = innerHeight - 20 - ORB / 2
+    return { x, y, w: Math.min(W, innerWidth - 2 * EDGE), h, tx, ty }
+  }
+  const settle = (open: boolean) => {
+    setExtraBlur(open ? 1 : 0)
+    orb.current?.setAttribute("aria-expanded", String(open))
+    if (real.current) real.current.inert = !open
+    if (open) (real.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]"))?.focus({ preventScroll: true })
+    else if (!document.hidden) orb.current?.focus({ preventScroll: true })
+  }
   const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 
-  async function animate(opening: boolean) {
-    const pl = place.current, pn = panel.current
-    if (!pl || !pn) return
-    if (s.current.animating) { s.current.queued = opening; return }
-    if (opening === s.current.open) return
-    s.current.animating = true
-    const from = { transform: "scale(.6) translateY(12px)", opacity: 0 }, to = { transform: "none", opacity: 1 }
-    const quick = document.hidden || reduced()
-    try {
-      if (opening) {
-        pn.classList.remove("glass")
-        pl.style.visibility = "visible"
-        pl.inert = false
-        s.current.open = true
-        orb.current?.setAttribute("aria-expanded", "true")
-        if (!quick) await pn.animate([from, to], { duration: 220, easing: "cubic-bezier(.2,.9,.3,1.2)" }).finished.catch(() => {})
-        pn.classList.add("glass")
-        setExtraBlur(1)
-        pn.querySelector<HTMLButtonElement>("[role=tab][aria-selected=true]")?.focus({ preventScroll: true })
-      } else {
-        pn.classList.remove("glass")
-        setExtraBlur(0)
-        s.current.open = false
-        orb.current?.setAttribute("aria-expanded", "false")
-        if (!quick) await pn.animate([to, from], { duration: 160, easing: "cubic-bezier(.4,0,1,1)", fill: "forwards" }).finished.catch(() => {})
-        pl.style.visibility = "hidden"
-        pl.inert = true
-        pn.getAnimations().forEach((a) => a.cancel())
-        if (!document.hidden) orb.current?.focus({ preventScroll: true })
-      }
-    } finally {
-      s.current.animating = false
-      if (s.current.stale) { s.current.stale = false; rerender((n) => n + 1) }
-      const q = s.current.queued
-      s.current.queued = null
-      if (q !== null && q !== s.current.open) void animate(q)
-    }
+  /** The ghost is re-rendered when the panel content changes, never on click. */
+  const renderGhost = () => {
+    const key = JSON.stringify([st, tab, sk.mark, working, left, innerHeight])
+    if (key === ghostKey.current) return
+    ghostKey.current = key
+    for (const s of strips.current) { const holder = s.firstElementChild as HTMLElement | null; if (holder) render(<Body m={model} ghost />, holder) }
   }
 
   api = {
-    toggle: () => void animate(!s.current.open),
-    refresh: () => { if (s.current.animating) s.current.stale = true; else rerender((n) => n + 1) },
-    isOpen: () => s.current.open,
-    busy: () => s.current.animating,
+    toggle: () => genie.current?.toggle(),
+    refresh: () => rerender((n) => n + 1),
+    isOpen: () => genie.current?.open ?? false,
+    busy: () => genie.current?.animating() ?? false,
+    pose: (v) => genie.current?.pose(v),
+    frames: () => genie.current?.lastFrames() ?? [],
   }
 
   useEffect(() => {
-    if (place.current) place.current.inert = true
-    const key = (e: KeyboardEvent) => {
-      if (!s.current.open) return
-      if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); if (listOpen) setListOpen(false); else void animate(false) }
+    genie.current = new Genie(real.current!, wrap.current!, strips.current, geom, settle, reduced)
+    genie.current.layout()
+    if (real.current) real.current.inert = true
+    let kb = false
+    const onKey = (e: KeyboardEvent) => {
+      kb = true
+      if (e.key === "Escape" && genie.current?.open) { e.preventDefault(); e.stopImmediatePropagation(); genie.current.run(0) }
     }
-    const vis = () => { if (document.hidden && s.current.open) void animate(false) }
+    const onPointer = () => { kb = false }
+    const onFocus = (e: FocusEvent) => { const t = e.target as HTMLElement; if (kb && t?.setAttribute) { t.setAttribute("data-focus-visible", ""); t.addEventListener("blur", () => t.removeAttribute("data-focus-visible"), { once: true }) } }
+    const vis = () => { if (document.hidden && genie.current?.open) genie.current.run(0) }
     const fs = () => { if (orb.current) orb.current.hidden = !!document.fullscreenElement }
-    document.addEventListener("keydown", key, true)
+    const resize = () => { genie.current?.layout(); ghostKey.current = ""; renderGhost() }
+    document.addEventListener("keydown", onKey, true)
+    root?.addEventListener("pointerdown", onPointer, true)
+    root?.addEventListener("focusin", onFocus as EventListener)
     document.addEventListener("visibilitychange", vis)
     document.addEventListener("fullscreenchange", fs)
-    const off = onBlob((k) => { if (k.startsWith("thumb:") && !s.current.animating) rerender((n) => n + 1) })
-    return () => { document.removeEventListener("keydown", key, true); document.removeEventListener("visibilitychange", vis); document.removeEventListener("fullscreenchange", fs); off(); Object.values(timers.current).forEach(clearTimeout) }
-  }, [listOpen])
+    addEventListener("resize", resize, { passive: true })
+    const off = onBlob((k) => { if ((k.startsWith("thumb:") || k.startsWith("logo:")) && !genie.current?.animating()) { ghostKey.current = ""; rerender((n) => n + 1) } })
+    return () => { document.removeEventListener("keydown", onKey, true); document.removeEventListener("visibilitychange", vis); document.removeEventListener("fullscreenchange", fs); removeEventListener("resize", resize); off(); genie.current?.destroy() }
+  }, [])
 
-  const left = corner.includes("l"), top = corner.includes("t")
-  const orbPos = { [left ? "left" : "right"]: "20px", [top ? "top" : "bottom"]: "20px" }
-  const placePos = { [left ? "left" : "right"]: "16px", [top ? "top" : "bottom"]: "74px", transformOrigin: `${left ? "26px" : "calc(100% - 26px)"} ${top ? "-32px" : "calc(100% + 32px)"}` }
-  // The panel itself scales from the orb.
-  const origin = placePos.transformOrigin
+  useEffect(() => {
+    need([`logo:${p.platformId}`, ...st.backgrounds.slice(0, 9).map((b) => b.thumb), st.backgrounds.find((b) => b.id === st.wallpaper)?.thumb])
+    genie.current?.layout()
+    renderGhost()
+  })
 
   function drag(e: PointerEvent) {
     const b = e.currentTarget as HTMLButtonElement, start = { x: e.clientX, y: e.clientY }
@@ -165,66 +268,27 @@ function Panel() {
     const up = (ev: PointerEvent) => {
       b.removeEventListener("pointermove", move); b.removeEventListener("pointerup", up)
       if (!moved) return
-      const c = (ev.clientY < innerHeight / 2 ? "t" : "b") + (ev.clientX < innerWidth / 2 ? "l" : "r")
-      setCorner(c)
-      try { localStorage.setItem(`livery:orb:${p.platformId}`, c) } catch { /* storage blocked */ }
+      const l = ev.clientX < innerWidth / 2
+      if (genie.current?.open) genie.current.run(0)
+      setLeft(l)
+      try { localStorage.setItem(`livery:orb:${p.platformId}`, l ? "bl" : "br") } catch { /* storage blocked */ }
       b.onclick = (event) => { event.preventDefault(); event.stopImmediatePropagation(); b.onclick = null }
     }
     b.addEventListener("pointermove", move); b.addEventListener("pointerup", up)
   }
 
-  const slide = (k: "opacity" | "blur" | "dim", n: number) => {
-    clearTimeout(timers.current[k])
-    timers.current[k] = setTimeout(() => patch({ [k]: n }), 120)
-  }
-
-  const active = st.backgrounds.find((b) => b.id === st.wallpaper)
-  const playing = st.backdrop && !!active
-  const { rows, height } = rowsOf(st.backgrounds)
-  const first = rows.findIndex((r) => r.y + ROW >= scroll)
-  const visibleRows = listOpen ? rows.slice(Math.max(0, first - 2), Math.max(0, first - 2) + 10) : []
-  if (listOpen) need(visibleRows.map((r) => (r.kind === "bg" ? r.bg.thumb : undefined)))
-
+  const g = geom(), sh = g.h / STRIPS
+  const pip = working ? sk.accent : st.attention ? "#ff8a3d" : ""
   return <div class="wrap">
-    <div ref={place} class="place" style={placePos} aria-hidden={!s.current.open}>
-      <div ref={panel} class="panel" style={{ transformOrigin: origin }} role="dialog" aria-label="Livery">
-        <div class="head"><Grain cls="logo" /><span class="title">Livery</span><button class="close" aria-label="Close" onClick={() => void animate(false)}>×</button></div>
-        <div class="tabs" role="tablist">
-          {(["theme", "wallpaper"] as const).map((t) => <button role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setListOpen(false) }}>{t === "theme" ? "Theme" : "Wallpaper"}</button>)}
-        </div>
-        {tab === "theme" && <div class="themes">
-          {THEMES.map((t) => <button class="card" aria-pressed={t.id === st.themeId} aria-label={t.name} onClick={() => patch({ themeId: t.id })}>
-            <div class="art" style={{ background: t.wall }}><i style={{ background: t.nav.tint === "auto" ? "rgba(60,50,90,.6)" : `rgba(${t.nav.tint},${t.nav.alpha})` }} /><b style={{ background: t.composer.tint === "auto" ? "rgba(255,255,255,.35)" : `rgba(${t.composer.tint},${Math.max(t.composer.alpha, 0.5)})`, border: t.composer.border === "none" ? "0" : t.composer.border.replace(/^\d+px/, "1px") }} /></div>
-            <span>{t.name}</span>
-          </button>)}
-        </div>}
-        {tab === "wallpaper" && <>
-          <div class="row"><span class="label">Wallpaper backdrop</span><button class="switch" role="switch" aria-label="Wallpaper backdrop" aria-checked={st.backdrop} onClick={() => patch({ backdrop: !st.backdrop })} /></div>
-          <div class="row"><span class="muted">Installed wallpapers</span>{playing && <span class="badge">Playing</span>}</div>
-          <div class="select">
-            <button aria-haspopup="listbox" aria-expanded={listOpen} onClick={() => { setListOpen(!listOpen); setScroll(0) }}>
-              <span>{active ? `${active.label}${active.badge ? ` (${active.badge})` : ""}` : "Theme art"}</span><span aria-hidden="true" style={{ flex: "none" }}>▾</span>
-            </button>
-            {listOpen && <div class="list" role="listbox" aria-label="Installed wallpapers" onScroll={(e) => setScroll((e.currentTarget as HTMLDivElement).scrollTop)}>
-              {!st.backgrounds.length && <p class="hint" style={{ padding: "12px" }}>No wallpapers yet. Subscribe in Steam Workshop or add images in Livery.</p>}
-              <div class="spacer" style={{ height: `${height}px` }}>
-                {visibleRows.map((r) => r.kind === "head"
-                  ? <div class="group" style={{ top: `${r.y}px` }}>{r.label}</div>
-                  : <button class="opt" role="option" style={{ top: `${r.y}px` }} aria-selected={r.bg.id === st.wallpaper} onClick={() => { setListOpen(false); patch({ wallpaper: r.bg.id, backdrop: true }) }}>
-                    {r.bg.thumb && blobUrl(r.bg.thumb) ? <img src={blobUrl(r.bg.thumb)} alt="" /> : <span class="ph" />}
-                    <span>{r.bg.label}</span>{r.bg.id === st.wallpaper && st.backdrop ? <span class="badge">Playing</span> : r.bg.badge && <em>{r.bg.badge}</em>}
-                  </button>)}
-              </div>
-            </div>}
-          </div>
-          {([["opacity", "Opacity", 100, "%"], ["blur", "Blur", 40, " px"], ["dim", "Dim", 80, "%"]] as const).map(([k, label, max, unit]) => <label class="slider">
-            <div class="row"><span>{label}</span><output>{st[k]}{unit}</output></div>
-            <input key={`${k}:${st[k]}`} type="range" min="0" max={max} defaultValue={String(st[k])} aria-label={label} onInput={(e) => { const n = Number(e.currentTarget.value); (e.currentTarget.previousElementSibling!.lastElementChild as HTMLElement).textContent = `${n}${unit}`; slide(k, n) }} />
-          </label>)}
-        </>}
-        <button class="open" onClick={() => send({ type: "open-studio" })}>Open Livery ↗</button>
-      </div>
+    <div ref={wrap} class="strips" aria-hidden="true">
+      {Array.from({ length: STRIPS }, (_, i) => <div class="strip" ref={(el) => { if (el) strips.current[i] = el }} style={{ left: `${g.x}px`, top: `${g.y + i * sh}px`, width: `${g.w}px`, height: `${sh}px` }}><div class="holder" style={{ top: `${-i * sh}px`, width: `${g.w}px`, height: `${g.h}px` }} /></div>)}
     </div>
-    <button ref={orb} class="orb" style={orbPos} aria-label="Livery" aria-expanded="false" onPointerDown={drag} onClick={() => void animate(!s.current.open)}><Grain /></button>
+    <div ref={real} class="real" data-blur="off" style={{ left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` }}>
+      <Body m={model} close={() => genie.current?.run(0)} setTab={setTab} />
+    </div>
+    <button ref={orb} class="orb" style={{ [left ? "left" : "right"]: "20px", bottom: "20px" }} aria-label="Livery" aria-expanded="false" onPointerDown={drag} onClick={() => genie.current?.toggle()}>
+      <Mark id={sk.mark} size={26} ink="#F4F4F2" />
+      {pip && <span class={working ? "pip pulse" : "pip"} style={{ background: pip }} />}
+    </button>
   </div>
 }

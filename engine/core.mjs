@@ -17,7 +17,7 @@ import { createWorkshopWatcher, getMimeType, WallpaperVault } from './wallpaper/
 import { WeLibrary } from './wallpaper/we.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '2.1.0';
+export const VERSION = '2.2.0';
 
 /** Where bundled resources live: next to engine.cjs when packaged, the Tauri resources dir in dev. */
 export function resolveResourcesDir() {
@@ -314,7 +314,15 @@ export class LiveryEngine {
       dim: cfg.dim,
       backgrounds: this.backgroundList(),
       version: VERSION,
+      look: cfg.settings.look || 'paddock',
+      attention: this.attentionFor(platformId),
     };
+  }
+
+  /** The panel's "Needs you" notice, or null. */
+  attentionFor(platformId) {
+    if (this.degraded.has(platformId)) return { text: 'This app was running slowly, so Livery turned off blur here.', label: 'Open Livery', action: 'open-studio' };
+    return null;
   }
 
   /** Every background the panel and Studio can pick, with thumbnail blob keys. Nothing is hidden. */
@@ -657,7 +665,7 @@ export class LiveryEngine {
           const next = await this.we.scan({ force: true }).catch(() => null);
           const added = (next?.items || []).filter((i) => i.ok && !before.has(i.id));
           for (const a of added) before.add(a.id);
-          if (added.length) this.notice(`Imported ${added.length === 1 ? `“${added[0].title}”` : `${added.length} wallpapers`} from Wallpaper Engine`);
+          if (added.length) this.notice(`Imported ${added.length === 1 ? `â€œ${added[0].title}â€` : `${added.length} wallpapers`} from Wallpaper Engine`);
           this.schedulePush();
         });
       }
@@ -786,11 +794,11 @@ function exeMatches(platformId, exe) {
 
 function viaLabel(p, hosts) {
   const port = hosts[0]?.port;
-  if (p.blocksRemoteDebugFlag && !hosts.length) return 'Installed app · native theming unavailable';
-  if (p.blocksRemoteDebugFlag || p.transport === 'web-and-electron') return p.webAppUrl ? `Glass window · ${p.webAppUrl.replace(/^https?:\/\//, '')}` : 'Glass window';
-  if (p.transport === 'browser-extension') return 'Browser · Livery Companion';
-  if (p.transport === 'webview2-cdp') return `WebView2 · ${port || p.defaultDebugPort || 9229}`;
-  return `Desktop · CDP ${port || p.defaultDebugPort || 'auto'}`;
+  if (p.blocksRemoteDebugFlag && !hosts.length) return 'Installed app Â· native theming unavailable';
+  if (p.blocksRemoteDebugFlag || p.transport === 'web-and-electron') return p.webAppUrl ? `Glass window Â· ${p.webAppUrl.replace(/^https?:\/\//, '')}` : 'Glass window';
+  if (p.transport === 'browser-extension') return 'Browser Â· Livery Companion';
+  if (p.transport === 'webview2-cdp') return `WebView2 Â· ${port || p.defaultDebugPort || 9229}`;
+  return `Desktop Â· CDP ${port || p.defaultDebugPort || 'auto'}`;
 }
 
 export { THEMES };

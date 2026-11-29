@@ -14,7 +14,7 @@ test('every supported app has an adapter with region selectors', () => {
     const a = ADAPTERS[id];
     assert.ok(a, `adapter for ${id}`);
     assert.ok(a.regions.nav.length && a.regions.composer.length, `regions for ${id}`);
-    assert.deepEqual(Object.keys(adapterFor(id)).sort(), ['preserve', 'regions']);
+    assert.deepEqual(Object.keys(adapterFor(id)).sort(), ['noGeometry', 'preserve', 'regions']);
   }
 });
 

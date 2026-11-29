@@ -48,7 +48,7 @@ let tokens: { bySel: Map<string, Tok[]>; text: Tok[] } = { bySel: new Map(), tex
 const SKIP_NAME = /scrollbar|shadow|code|syntax|terminal|editor|diff|hljs|shiki|chart|graph|avatar|error|warning|danger|success|destructive|caution|notice|info|selection|highlight|caret|cursor|ring-offset|gradient|minimap|debug|testing|merge|git|symbol|keybinding|badge|progress|charts|livery|lv-|tw-|radix|z-index|font|size|width|height|radius|spacing|duration|ease|opacity/i
 const KW: [Cls, RegExp][] = [
   ["surface", /bg|background|surface|sidebar|panel|card|composer|input|main|elevated|canvas|sheet|backdrop|page|shell|base(?!line)/g],
-  ["text", /fg|foreground|text|content|label(?!s)/g],
+  ["text", /fg|foreground|text|content|label(?!s)|icon/g],
   ["border", /border|divider|line|stroke|outline|ring|separator/g],
   ["accent", /accent|brand|link|button/g],
 ]
@@ -64,7 +64,7 @@ export function classify(name: string): Cls | null {
   // A name that starts with its role wins (--text-strong-base is text, not a "base" surface);
   // otherwise the last role keyword wins (--vscode-sideBar-foreground is text).
   const bare = n.replace(/^--(?:(?:color|colors|c|theme|ui|v\d+|token|tokens|sys|tw|app)-)*/, "")
-  if (/^(text|fg|foreground|icon-?(fg|color))(-|$)/.test(bare)) return MUTED.test(n) ? "muted" : "text"
+  if (/^(text|fg|foreground|icon)(-|$)/.test(bare)) return MUTED.test(n) || /^icon/.test(bare) ? "muted" : "text"
   if (/^(border|divider|stroke|outline|separator)(-|$)/.test(bare)) return "border"
   let best: Cls | null = null, at = -1
   for (const [cls, re] of KW) { re.lastIndex = 0; let m: RegExpExecArray | null; while ((m = re.exec(n))) if (m.index >= at) { at = m.index; best = cls } }
@@ -200,10 +200,11 @@ export function detectRegions() {
   const a = ctx?.adapter.regions || {}
   const W = innerWidth, H = innerHeight
   const out = new Map<Region, Element[]>()
-  const editable = "textarea, [contenteditable=true], [contenteditable=''], .ProseMirror, .monaco-editor textarea"
+  const editable = "textarea, [contenteditable]:not([contenteditable=false]), .ProseMirror, .monaco-editor textarea"
 
-  const navOk = (r: DOMRect, el: Element) => r.left <= 12 && r.width >= 120 && r.width <= 480 && r.height >= H * 0.55 && !el.querySelector("textarea, [contenteditable=true]")
-  const nav = firstMatch(a.nav, (el, r) => navOk(r, el)) ?? [24, 72, 140].map((x) => outermostAt(x, H * 0.55, navOk)).find(Boolean) ?? null
+  const geo = (r: Region) => !ctx?.adapter.noGeometry?.includes(r)
+  const navOk = (r: DOMRect, el: Element) => r.left <= 12 && r.width >= 120 && r.width <= 480 && r.height >= H * 0.55 && !el.querySelector("textarea, [contenteditable]:not([contenteditable=false])")
+  const nav = firstMatch(a.nav, (el, r) => navOk(r, el)) ?? (geo("nav") ? [24, 72, 140].map((x) => outermostAt(x, H * 0.55, navOk)).find(Boolean) ?? null : null)
   if (nav) out.set("nav", [nav])
   const navRight = nav ? rect(nav).right : 0
 
@@ -301,8 +302,8 @@ function pct(v: number[], p: number) { const s = [...v].sort((a, b) => a - b); r
 function choose(lumas: number[], glass: boolean, over: { rgb: RGB; alpha: number } | null, dim: number, prefer: RuntimeTheme["prefer"], light: RGB, dark: RGB, raise: "dim" | "alpha" | "none") {
   let a = over?.alpha ?? 0
   let d = dim
-  const hi = glass ? lumas.reduce((x, y) => x + y, 0) / lumas.length : pct(lumas, 0.9)
-  const lo = glass ? hi : pct(lumas, 0.1)
+  const hi = glass ? lumas.reduce((x, y) => x + y, 0) / lumas.length : pct(lumas, 0.97)
+  const lo = glass ? hi : pct(lumas, 0.03)
   const avg = lumas.reduce((x, y) => x + y, 0) / lumas.length
   const bgOf = (L: number): RGB => { const base = L * (1 - d); const g: RGB = [base, base, base]; return over ? mix(g, over.rgb, a) : g }
   const order: ("light" | "dark")[] = prefer === "dark" ? ["dark", "light"] : prefer === "light" ? ["light", "dark"] : (contrast(light, bgOf(avg)) >= contrast(dark, bgOf(avg)) ? ["light", "dark"] : ["dark", "light"])
@@ -340,7 +341,11 @@ export function computeContrast() {
   dimFinal = c.dim
   palettes = new Map()
   palettes.set("content", c.palette)
-  palettes.set("header", choose(cellsUnder(regionRect("header")), false, null, dimFinal, t.prefer, t.light, t.dark, "none").palette)
+  // The header may raise the dim further (never lower it); when content uses light text that only helps it.
+  const hdr = choose(cellsUnder(regionRect("header")), false, null, dimFinal, t.prefer, t.light, t.dark, c.palette.text[0] > 128 ? "dim" : "none")
+  if (hdr.dim > dimFinal) { dimFinal = hdr.dim; palettes.set("content", choose(all, false, null, dimFinal, t.prefer, t.light, t.dark, "none").palette) }
+  // Header labels are small and sit over the brightest part of most wallpapers: no muted tone there.
+  palettes.set("header", { ...hdr.palette, muted: hdr.palette.text })
   const nav = choose(cellsUnder(regionRect("nav")), t.nav.glass, { rgb: t.nav.rgb, alpha: t.nav.alpha }, dimFinal, t.prefer, t.light, t.dark, "alpha")
   navAlpha = nav.alpha
   palettes.set("nav", nav.palette)
@@ -378,7 +383,7 @@ function writeSheet() {
   const surf = (s: { glass: boolean; rgb: RGB; blur: number }, alpha: number) => [css(s.rgb, alpha), s.glass && s.blur ? `blur(${s.blur}px) saturate(140%)` : "none"]
   const [navBg, navFilter] = surf(t.nav, navAlpha)
   const [compBg, compFilter] = surf(t.composer, compAlpha)
-  lines.push(`${P} { --lv-text: ${css(content.text)}; --lv-muted: ${css(content.muted)}; --lv-shadow: ${content.shadow ? "0 1px 2px rgba(0,0,0,.45)" : "none"}; --lv-dim: ${dimFinal.toFixed(3)}; --lv-wall-opacity: ${ctx.look.opacity}; --lv-nav-bg: ${navBg}; --lv-nav-filter: ${navFilter}; --lv-comp-bg: ${compBg}; --lv-comp-filter: ${compFilter}; --lv-search-bg: ${css(t.composer.rgb, Math.max(0.5, compAlpha))}; --lv-menu-text: ${css(palettes.get("menu")!.text)}; --lv-code-bg: ${ctx.hostDark ? "rgba(8,8,10,.74)" : "rgba(255,255,255,.9)"}; --lv-code-inline: color-mix(in srgb, var(--lv-text) 14%, transparent); color-scheme: ${content.text[0] > 128 ? "dark" : "light"}; }`)
+  lines.push(`${P} { --lv-text: ${css(content.text)}; --lv-muted: ${css(content.muted)}; --lv-shadow: ${content.shadow ? "0 1px 2px rgba(0,0,0,.45)" : "none"}; --lv-dim: ${dimFinal.toFixed(3)}; --lv-wall-opacity: ${ctx.look.opacity}; --lv-nav-bg: ${navBg}; --lv-nav-filter: ${navFilter}; --lv-comp-bg: ${compBg}; --lv-comp-filter: ${compFilter}; --lv-search-bg: ${css(t.composer.rgb, Math.max(0.5, compAlpha))}; --lv-menu-text: ${css(palettes.get("menu")!.text)}; --lv-code-bg: ${ctx.hostDark ? "rgba(8,8,10,.74)" : "rgba(255,255,255,.9)"}; --lv-code-inline: color-mix(in srgb, var(--lv-text) 14%, transparent); --lv-sticky: ${css(content.bg, 0.55)}; color-scheme: ${content.text[0] > 128 ? "dark" : "light"}; }`)
   // App tokens at their own selectors: surfaces transparent, text via our region variables.
   for (const [sel, toks] of tokens.bySel) {
     const decl = toks.map((k) => `${k.name}: ${valueFor(k, k.cls, content)} !important`).join("; ")
@@ -461,7 +466,9 @@ function visit(el: Element, bg: RGB, region: string, pres: string, local = false
       const r = rect(el)
       const small = (r.width <= 48 && r.height <= 48) || (Math.min(r.width, r.height) < 16 && (c?.[3] ?? 1) < 0.35)
       if (r.width > 24 && r.height > 24 && !small) {
-        if (!el.hasAttribute(CLEAR)) el.setAttribute(CLEAR, "")
+        const sticky = cs.position === "sticky" || (cs.position === "fixed" && r.height < innerHeight * 0.5)
+        const want = sticky ? "sticky" : ""
+        if (el.getAttribute(CLEAR) !== want) el.setAttribute(CLEAR, want)
         stats.clear++
       } else if (c && c[3] > 0.5) { bg = [c[0], c[1], c[2]]; local = true }
     }

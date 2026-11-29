@@ -53,9 +53,13 @@ export type PanelState = {
   dim: number
   backgrounds: PanelBg[]
   version: string
+  /** Studio App look: paddock | cockpit | swatch (the panel follows its skin) */
+  look?: string
+  /** "Needs you": one inline notice with one action (a message type sent to the engine) */
+  attention?: { text: string; label: string; action: string } | null
 }
 
-export type Adapter = { regions: Partial<Record<Region, string[]>>; preserve: string[] }
+export type Adapter = { regions: Partial<Record<Region, string[]>>; preserve: string[]; noGeometry?: Region[] }
 
 export type Payload = {
   enabled: boolean

@@ -81,7 +81,7 @@ const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
 const PAGE_OPACITY = () => {
   const W = innerWidth, H = innerHeight, area = W * H
-  const PRESERVE = 'img, video, canvas, svg, picture, iframe, object, embed, pre, code, .xterm, .monaco-editor, [data-livery-keep], [data-livery-keep] *, [data-livery-region="nav"], [data-livery-region="composer"], [data-livery-region="search"], [role=menu], [role=listbox], [role=dialog], [role=tooltip], [id^=livery-], [id^=livery-] *, [class*=avatar i]'
+  const PRESERVE = '[data-livery-clear=sticky], img, video, canvas, svg, picture, iframe, object, embed, pre, code, .xterm, .monaco-editor, [data-livery-keep], [data-livery-keep] *, [data-livery-region="nav"], [data-livery-region="composer"], [data-livery-region="search"], [role=menu], [role=listbox], [role=dialog], [role=tooltip], [id^=livery-], [id^=livery-] *, [class*=avatar i]'
   const out = []
   const alpha = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c); if (!m) return c === 'transparent' ? 0 : 1; const p = m[1].split(/[ ,/]+/).filter(Boolean); return p.length > 3 ? parseFloat(p[3]) : 1 }
   const path = (el) => { const parts = []; for (let e = el; e && e !== document.body && parts.length < 4; e = e.parentElement) parts.unshift(e.tagName.toLowerCase() + (e.id ? `#${e.id}` : '') + ([...e.classList].slice(0, 2).map((c) => `.${c}`).join(''))); return parts.join(' > ') }
@@ -117,7 +117,10 @@ const PAGE_SAMPLES = () => {
     const r = range.getBoundingClientRect()
     const parts = []
     const v = n.nodeValue
-    if (v.trim().length > 14) { for (const [a, b] of [[0, 6], [Math.floor(v.length / 2) - 3, Math.floor(v.length / 2) + 3], [v.length - 6, v.length]]) { const rr = document.createRange(); rr.setStart(n, Math.max(0, a)); rr.setEnd(n, Math.min(v.length, b)); const q = rr.getBoundingClientRect(); if (q.width >= 6 && q.height >= 8) parts.push(q) } }
+    // Text inside a mask-image fade (truncation) is faded on purpose: sample only its start.
+    let masked = false
+    for (let e = el; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).maskImage !== 'none') { masked = true; break }
+    if (v.trim().length > 14 && !masked) { for (const [a, b] of [[0, 6], [Math.floor(v.length / 2) - 3, Math.floor(v.length / 2) + 3], [v.length - 6, v.length]]) { const rr = document.createRange(); rr.setStart(n, Math.max(0, a)); rr.setEnd(n, Math.min(v.length, b)); const q = rr.getBoundingClientRect(); if (q.width >= 6 && q.height >= 8) parts.push(q) } }
     if (r.width < 8 || r.height < 8 || r.bottom < 0 || r.top > H || r.right < 0 || r.left > W) continue
     // The element actually on top at the text's centre must be this text's element (not covered).
     const top = document.elementFromPoint(r.left + Math.min(r.width / 2, 20), r.top + r.height / 2)
@@ -133,7 +136,8 @@ const PAGE_SAMPLES = () => {
   const boxes = []
   for (const el of document.querySelectorAll('[data-livery-region=composer], [data-livery-region=search], [data-livery-keep], button, input, [role=button], [aria-selected=true], [aria-current]:not([aria-current=false]), [data-state=active]')) { const r = el.getBoundingClientRect(); if (r.width && r.height && r.width < W * 0.9) boxes.push({ x: r.left - 28, y: r.top - 28, w: r.width + 56, h: r.height + 56 }) }
   regions.boxes = boxes
-  return { samples: out, regions, dpr: devicePixelRatio, W, H }
+  const available = Object.values(groups).reduce((n, l) => n + l.length, 0)
+  return { samples: out, available, regions, dpr: devicePixelRatio, W, H }
 }
 
 const PAGE_HIDE_TEXT = (on) => {
@@ -223,9 +227,10 @@ function solidCheck(img, regions, dpr) {
   return bad;
 }
 
-async function auditTarget(t) {
+async function auditTarget(t, size) {
   const c = await cdp(t.webSocketDebuggerUrl);
   try {
+    if (size) { await c.send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 0, mobile: false }); await wait(1800); }
     await c.send('Page.bringToFront').catch(() => {});
     await wait(Number(opt('settle', 2500)));
     const opacity = await c.evaluate(PAGE_OPACITY);
@@ -241,13 +246,14 @@ async function auditTarget(t) {
     const shot = await capture(c);
     return {
       opacity: { offenders: opacity.offenders, wallpaper: opacity.wallpaper, content: opacity.content, pass: opacity.offenders.length === 0 && opacity.wallpaper },
-      contrast: { samples: contrast.length, failures: contrast.filter((s) => !s.pass), min: Math.min(...contrast.map((s) => s.ratio)), pass: contrast.length >= 40 && contrast.every((s) => s.pass), enough: contrast.length >= 40 },
+      contrast: { samples: contrast.length, available: sampled.available, failures: contrast.filter((s) => !s.pass), min: Math.min(...contrast.map((s) => s.ratio)), pass: (contrast.length >= 40 || contrast.length >= sampled.available) && contrast.length > 0 && contrast.every((s) => s.pass), enough: contrast.length >= 40 || contrast.length >= sampled.available },
       seams: { found: seams.slice(0, 10), pass: seams.length === 0 },
       composer: { innerBoxes: composerDom, solid, pass: composerDom.length === 0 && solid.length === 0 },
       status: opacity.status,
       png: shot.png,
     };
   } finally {
+    if (size) await c.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
     c.close();
   }
 }
@@ -278,24 +284,28 @@ async function main() {
   const report = { at: new Date().toISOString(), installed: [], missing: [], runs: [] };
   report.installed = [...new Set(hosts.map((h) => h.platformId))];
   report.missing = SUPPORTED.filter((id) => !report.installed.includes(id));
-  const matrix = has('matrix') && conn ? THEMES.flatMap((th) => Object.entries(WALLS).map(([kind, wp]) => ({ theme: th, wall: kind, wp }))) : [{ theme: 'current', wall: 'current' }];
+  const SIZES = opt('sizes') ? opt('sizes').split(',').map((s) => s.split('x').map(Number)) : [null];
+  const base = has('matrix') && conn ? THEMES.flatMap((th) => Object.entries(WALLS).map(([kind, wp]) => ({ theme: th, wall: kind, wp }))) : [{ theme: 'current', wall: 'current' }];
+  const matrix = base.flatMap((m) => SIZES.map((size) => ({ ...m, size })));
   const shots = path.join(path.dirname(out), 'shots');
   fs.mkdirSync(shots, { recursive: true });
   for (const m of matrix) {
-    if (m.wp) { await api('/api/config', 'PATCH', { themeId: m.theme, wallpaper: m.wp, backdrop: true }); await wait(Number(opt('switch', 2600))); }
+    if (m.wp && (m.size === SIZES[0])) { await api('/api/config', 'PATCH', { themeId: m.theme, wallpaper: m.wp, backdrop: true }); await wait(Number(opt('switch', 2600))); }
     for (const h of hosts) {
-      const t = (await targetsOn(h.port)).find((x) => x.id === h.targetId) || (await targetsOn(h.port))[0];
+      let targets = [];
+      try { targets = await targetsOn(h.port); } catch { report.runs.push({ platform: h.platformId, theme: m.theme, wall: m.wall, error: 'app not reachable (closed?)' }); continue; }
+      const t = targets.find((x) => x.id === h.targetId) || targets[0];
       if (!t) continue;
       activate(h.platformId);
       try {
         let r;
-        try { r = await auditTarget(t); } catch (e) { if (!/timed out/.test(e.message)) throw e; activate(h.platformId); await wait(4000); r = await auditTarget(t); }
-        const name = `${h.platformId}-${m.theme}-${m.wall}.png`;
+        try { r = await auditTarget(t, m.size); } catch (e) { if (!/timed out/.test(e.message)) throw e; activate(h.platformId); await wait(4000); r = await auditTarget(t, m.size); }
+        const name = `${h.platformId}-${m.theme}-${m.wall}${m.size ? `-${m.size.join('x')}` : ''}.png`;
         fs.writeFileSync(path.join(shots, name), r.png);
         delete r.png;
-        report.runs.push({ platform: h.platformId, theme: m.theme, wall: m.wall, screenshot: `shots/${name}`, ...r });
+        report.runs.push({ platform: h.platformId, theme: m.theme, wall: m.wall, size: m.size, screenshot: `shots/${name}`, ...r });
         const flag = (x) => (x ? 'pass' : 'FAIL');
-        console.log(`${h.platformId.padEnd(12)} ${m.theme.padEnd(9)} ${m.wall.padEnd(7)} opacity ${flag(r.opacity.pass)} (${r.opacity.offenders.length})  contrast ${flag(r.contrast.pass)} (${r.contrast.samples} samples, min ${r.contrast.min})  seams ${flag(r.seams.pass)} (${r.seams.found.length})  composer ${flag(r.composer.pass)}`);
+        console.log(`${h.platformId.padEnd(12)} ${m.theme.padEnd(9)} ${m.wall.padEnd(7)} ${m.size ? m.size.join('x').padEnd(10) : ''}opacity ${flag(r.opacity.pass)} (${r.opacity.offenders.length})  contrast ${flag(r.contrast.pass)} (${r.contrast.samples} samples, min ${r.contrast.min})  seams ${flag(r.seams.pass)} (${r.seams.found.length})  composer ${flag(r.composer.pass)}`);
       } catch (e) {
         report.runs.push({ platform: h.platformId, theme: m.theme, wall: m.wall, error: e.message });
         console.log(`${h.platformId} ${m.theme} ${m.wall} ERROR ${e.message}`);
