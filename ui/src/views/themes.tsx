@@ -25,18 +25,18 @@ export function ThemesView() {
   }
   return (
     <>
-      <PageHeader title="Themes" right={<Button className="lv-edge-hover h-9 rounded-[8px] px-4 font-semibold" onClick={applyAll}>Use {s.theme.name} on all apps</Button>}>
+      <PageHeader title="Themes" right={<Button className="h-9 rounded-[8px] px-4 font-semibold" onClick={applyAll}>Use {s.theme.name} on all apps</Button>}>
         A theme restyles every supported AI app: its panels, chat box, colours and background art. Click one to use it.
       </PageHeader>
       <div className="flex min-h-full gap-4">
-        <section aria-label="Theme chips" className="lv-edge lv-edge-soft flex w-[300px] shrink-0 flex-col self-start overflow-hidden rounded-[14px] bg-surface ring-1 ring-line">
+        <section aria-label="Theme chips" className="flex w-[300px] shrink-0 flex-col self-start overflow-hidden rounded-[14px] bg-surface ring-1 ring-line">
           <div className="px-4 pt-4 pb-3"><SectionHead title={`All themes · ${THEMES.length}`} desc="Your pick applies at once. Apps with their own theme keep it." /></div>
           {THEMES.map((t) => {
             const on = t.id === s.themeId
             const users = usedBy(t.id)
             return (
               <button key={t.id} type="button" onClick={() => s.setTheme(t.id)} aria-pressed={on} aria-label={`${t.name} theme`} title={t.desc}
-                className={cn("lv-edge-hover flex h-[58px] shrink-0 items-center gap-3 border-t border-line px-3 text-left hover:bg-raised", on && "bg-raised")}>
+                className={cn("flex h-[58px] shrink-0 items-center gap-3 border-t border-line px-3 text-left hover:bg-raised", on && "bg-raised")}>
                 <span className="h-[42px] w-[64px] shrink-0 rounded-[8px]" style={{ background: themeArt(t), boxShadow: on ? "0 0 0 2px var(--lv-text)" : "0 0 0 1px var(--lv-line)" }} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-[13.5px] font-semibold">{t.name}</span>
@@ -49,7 +49,7 @@ export function ThemesView() {
         </section>
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <SectionHead title="Preview" desc={`How your apps look with ${s.theme.name} and your wallpaper. ${s.theme.desc}.`} />
-          <div className="lv-edge flex min-h-[420px] flex-1 overflow-hidden rounded-[14px] shadow-[0_10px_30px_rgba(10,12,20,.12)] ring-1 ring-line">
+          <div className="flex min-h-[420px] flex-1 overflow-hidden rounded-[14px] shadow-[0_10px_30px_rgba(10,12,20,.12)] ring-1 ring-line">
             <LivePreview className="flex-1" />
           </div>
         </div>

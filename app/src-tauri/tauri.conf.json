@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Livery",
-  "version": "2.3.0",
+  "version": "2.3.5",
   "identifier": "app.livery.studio",
   "build": {
     "frontendDist": "../../ui/dist",
@@ -72,7 +72,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE1QjBCQ0IzMjg2N0RDMDIKUldRQzNHY29zN3l3cFlQWThqQTk4NG02MFcxWWlWYm1LQmFTWGpxQWVFclo0b2VRVVBoWHZoK1MK",
       "endpoints": [
-        "https://github.com/AllGASSNOBREAKSS/prismdeck/releases/latest/download/latest.json"
+        "https://github.com/AllGASSNOBREAKSS/Livery/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

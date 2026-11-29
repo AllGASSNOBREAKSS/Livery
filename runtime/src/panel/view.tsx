@@ -39,7 +39,7 @@ async function loadFont(key: string, family: string) {
   loaded.add(key)
   try { const f = new FontFace(family, `url(${url})`, { display: "swap" }); await f.load(); document.fonts.add(f) } catch { /* fallback fonts */ }
 }
-onBlob((k) => { if (k === "font:coolvetica") void loadFont(k, "Coolvetica"); if (k === "font:shadow-of-the-deads") void loadFont(k, "Shadow of the Deads") })
+onBlob((k) => { if (k === "font:coolvetica") void loadFont(k, "Coolvetica") })
 let workTimer = 0
 
 function patch(v: Record<string, unknown>) {
@@ -167,10 +167,10 @@ function Body({ m, ghost = false, close, setTab }: { m: Model; ghost?: boolean; 
     rows[j].focus()
   }
   const El = (ghost ? "div" : "button") as "button"
-  return <div class="shell lv-blur" style={{ fontFamily: sk.font, color: sk.text, borderRadius: `${sk.radius}px`, background: sk.glass, boxShadow: `${sk.edge}, ${sk.shadow}` }}>
+  return <div class="shell lv-blur" style={{ fontFamily: sk.font, color: sk.text, borderRadius: `${sk.radius}px`, background: ghost ? sk.solid : sk.glass, boxShadow: `${sk.edge}, ${sk.shadow}` }}>
     <div class="head">
       <span class="glow" style={{ ["--glow" as string]: sk.accent }}><Mark id={sk.mark} size={22} ink={sk.ink} /></span>
-      <span class="title" style={{ ["--glow" as string]: sk.accent, fontFamily: '"Shadow of the Deads", "Coolvetica", system-ui' }}>Livery</span>
+      <span class="title">Livery</span>
       <span class="chip" style={{ background: sk.line }}>
         {logo ? <img src={logo} alt="" width={13} height={13} /> : null}
         <span>{st.appName}</span>
@@ -233,7 +233,7 @@ function Panel() {
   const genie = useRef<Genie | null>(null)
   const ghostKey = useRef("")
   const p = current!, st = p.panel!
-  const sk = { ...SKINS.swatch, font: '"Coolvetica", "Instrument Sans Variable", "Segoe UI", system-ui' }
+  const sk: Skin = { ...SKINS.swatch, font: '"Coolvetica", "Instrument Sans Variable", "Segoe UI", system-ui', glass: "rgba(38,39,44,.72)", solid: "#2c2d32", edge: "inset 0 1px 0 rgba(255,255,255,.14), inset 0 0 0 1px rgba(255,255,255,.07)", text: "#F3F3F5", muted: "rgba(243,243,245,.62)", line: "rgba(255,255,255,.09)", onText: "#16171B", ink: "#F3F3F5" }
   const left = false
   const orbLift = useRef(0)
   const [, setLift] = useState(0)
@@ -303,7 +303,7 @@ function Panel() {
   }, [])
 
   useEffect(() => {
-    need(["font:coolvetica", "font:shadow-of-the-deads", ...THEMES.map((t) => `theme:${t.id}`), `logo:${p.platformId}`, ...st.backgrounds.slice(0, 12).map((b) => b.thumb), st.backgrounds.find((b) => b.id === st.wallpaper)?.thumb])
+    need(["font:coolvetica", ...THEMES.map((t) => `theme:${t.id}`), `logo:${p.platformId}`, ...st.backgrounds.slice(0, 12).map((b) => b.thumb), st.backgrounds.find((b) => b.id === st.wallpaper)?.thumb])
     genie.current?.layout()
     renderGhost()
   })

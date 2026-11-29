@@ -12,7 +12,7 @@ function Dialog({ label, children, className, testid }: { label: string; childre
   return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center bg-[rgba(18,19,22,.5)]" data-testid={testid}>
       <section role="dialog" aria-modal="true" aria-label={label}
-        className={cn("lv-rise lv-edge flex max-h-[88vh] w-[580px] max-w-[92vw] flex-col gap-5 rounded-[18px] bg-surface p-8 ring-1 ring-line", className)}>
+        className={cn("lv-rise flex max-h-[88vh] w-[580px] max-w-[92vw] flex-col gap-5 rounded-[18px] bg-surface p-8 ring-1 ring-line", className)}>
         {children}
       </section>
     </div>,
@@ -26,24 +26,18 @@ const STEPS = [
   ["Open your AI apps", "Livery themes them as they open. Turn any app off on the Apps page."],
 ]
 
-/** The Terms of use, in plain words. Shown once on first run (Accept / Quit) and from Settings → Privacy. */
+/** The Terms of use: four plain points and nothing else. Shown once at first install (Accept / Quit) and from Settings → Privacy. */
+export const TERMS = [
+  "Livery takes over the look of supported AI dashboards and changes their interface to enhance it.",
+  "Livery may restart supported apps so they open with Livery attached. It never edits your chats.",
+  "We don't store any personal data on our side.",
+  "We take no responsibility for how you use Livery or how it affects your system.",
+]
 export function TermsText() {
-  const parts: [string, string][] = [
-    ["What Livery does", "Livery only changes how supported apps look on this PC, while they run. It doesn't change their files, and turning Livery off puts them back the way they were."],
-    ["What Livery never touches", "Livery never reads, stores or sends your chats, prompts, API keys, passwords or subscription details."],
-    ["Anonymous usage stats", "To count how many people use Livery, it sends an install ID (a random number made on this PC), the app version and a daily \"active\" ping. No personal data and nothing from your apps. You can turn this off at any time in Settings → Privacy."],
-    ["No warranty", "Livery is provided \"as is\", without warranty of any kind. You use it at your own risk, and its owner isn't liable for any loss or damage that comes from using it."],
-    ["Who owns Livery", "Livery, its name, logo and code belong to the owner of the software. You may use it on your own PCs. You may not sell, copy or redistribute it without the owner's permission."],
-  ]
   return (
-    <div className="-mx-1 flex min-h-0 flex-col gap-3.5 overflow-y-auto px-1 text-[13px] leading-relaxed" data-testid="terms-text">
-      {parts.map(([h, p]) => (
-        <section key={h} className="flex flex-col gap-0.5">
-          <h3 className="text-[13.5px] font-semibold">{h}</h3>
-          <p className="text-dim">{p}</p>
-        </section>
-      ))}
-    </div>
+    <ul className="-mx-1 flex min-h-0 list-disc flex-col gap-2.5 overflow-y-auto pr-1 pl-6 text-[13.5px] leading-relaxed marker:text-dim" data-testid="terms-text">
+      {TERMS.map((t) => <li key={t}>{t}</li>)}
+    </ul>
   )
 }
 
@@ -84,7 +78,7 @@ export function Welcome() {
           </li>
         ))}
       </ol>
-      <Button className="lv-edge-hover self-end rounded-[8px] px-6 font-semibold" onClick={() => setStep("terms")} autoFocus>Continue</Button>
+      <Button className="self-end rounded-[8px] px-6 font-semibold" onClick={() => setStep("terms")} autoFocus>Continue</Button>
     </Dialog>
   )
 
@@ -94,14 +88,11 @@ export function Welcome() {
   }
   return (
     <Dialog label="Terms of use" testid="terms">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-[22px] leading-tight font-semibold">Terms of use</h2>
-        <p className="text-[13px] text-dim">Please read these before you use Livery. You only need to accept them once.</p>
-      </div>
+      <h2 className="text-[22px] leading-tight font-semibold">Terms of use</h2>
       <TermsText />
       <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
         <Button variant="outline" className="rounded-[8px] px-5" onClick={quit}>Quit</Button>
-        <Button className="lv-edge-hover rounded-[8px] px-6 font-semibold" onClick={() => { s.acceptTerms(); toast("Thanks. Livery is ready.") }} autoFocus>Accept</Button>
+        <Button className="rounded-[8px] px-6 font-semibold" onClick={() => { s.acceptTerms(); toast("Thanks. Livery is ready.") }} autoFocus>Accept</Button>
       </div>
     </Dialog>
   )

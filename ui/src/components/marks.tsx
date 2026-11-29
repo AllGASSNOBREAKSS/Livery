@@ -29,7 +29,7 @@ function cells(n: number, inside: (x: number, y: number, s: number) => boolean, 
 }
 
 /** Diagonal shimmer: each full-size cell gets a delay by its position, so a soft wave crosses the mark
- * from the top-left (the CSS only animates cells inside a `.lv-glow` wrapper). */
+ * from the top-left (the CSS only animates cells inside the turning `.lv-spin` mark). */
 const wave = (c: Cell): CSSProperties => ({ ["--lv-d" as string]: `${(((c.x + c.y) / 128) * 0.9).toFixed(2)}s` })
 
 const inCircle = (cx: number, cy: number, r: number) => (x: number, y: number, s: number) =>
@@ -88,12 +88,13 @@ export function Mark({ id, size = 40, ink = "#F4F4F2", hot = "#F5C400", mono = f
 }
 
 /**
- * The in-app mark, turning slowly in 3D (rotateY with perspective, about 8 s a turn; CSS `.lv-spin` in
- * index.css). Livery's Animations switch stops it (html[data-motion="off"]); a hidden window pauses it.
+ * The in-app mark: rests, makes one smooth eased 3D turn with a slight tilt, rests again, and a soft light
+ * passes over its dither cells (10 s cycle, transform/opacity only; CSS `.lv-spin` in index.css). A tiny
+ * accent glow sits on the stage. Livery's Animations switch stops it (html[data-motion="off"]); a hidden window pauses it.
  */
 export function Mark3D({ id, size = 40, ink, hot }: { id: MarkId; size?: number; ink?: string; hot?: string }) {
   return (
-    <span className="lv-spin-stage" data-testid="mark-spin">
+    <span className="lv-spin-stage lv-glow-mark" data-testid="mark-spin">
       <span className="lv-spin"><Mark id={id} size={size} ink={ink} hot={hot} /></span>
     </span>
   )

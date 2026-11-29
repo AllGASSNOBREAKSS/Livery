@@ -53,11 +53,13 @@ test('Studio: five plain pages, one look, themes and wallpapers apply, and never
   }
   await nav('Home').click();
 
-  // Fonts: @font-face for both families (files optional), the name in Shadow of the Deads, text in Coolvetica.
-  const fonts=await page.evaluate(()=>({faces:[...document.fonts].map(f=>f.family.replace(/"/g,'')),
-   brand:getComputedStyle(document.querySelector('[data-testid=wordmark-text]')).fontFamily,body:getComputedStyle(document.body).fontFamily}));
-  assert.ok(fonts.faces.includes('Shadow of the Deads')&&fonts.faces.includes('Coolvetica'),'both @font-face rules are declared');
-  assert.match(fonts.brand,/^"?Shadow of the Deads"?,.*(Bebas Neue|Impact)/,'the name uses Shadow of the Deads with a fallback');
+  // Fonts: Coolvetica for everything (file optional, sans fallback); the name "Livery" is Coolvetica bold.
+  const fonts=await page.evaluate(()=>{const b=getComputedStyle(document.querySelector('[data-testid=wordmark-text]'));
+   return {faces:[...document.fonts].map(f=>f.family.replace(/"/g,'')),brand:b.fontFamily,weight:b.fontWeight,body:getComputedStyle(document.body).fontFamily}});
+  assert.ok(fonts.faces.includes('Coolvetica'),'Coolvetica @font-face is declared');
+  assert.ok(!fonts.faces.includes('Shadow of the Deads'),'Shadow of the Deads is gone');
+  assert.match(fonts.brand,/^"?Coolvetica"?,.*Instrument Sans Variable/,'the name uses Coolvetica with a fallback');
+  assert.equal(fonts.weight,'700','the name is bold');
   assert.match(fonts.body,/^"?Coolvetica"?,.*Instrument Sans Variable/,'text uses Coolvetica with a fallback');
 
   // No visible scrollbars: every scroll container (and the window) hides its scrollbar but still scrolls.
@@ -67,21 +69,31 @@ test('Studio: five plain pages, one look, themes and wallpapers apply, and never
    return out});
   {const sb=await scrollbars();assert.ok(sb.containers>=3,'scroll containers found');assert.deepEqual(sb.visible,[],'no scroll container shows a scrollbar')}
 
-  // Brand motion: the mark turns in 3D (~8 s a turn), the name stretches, edges glow. On with OS reduced
-  // motion (ignored at the owner's request), off with Livery's Animations switch.
+  // Logo motion: a smooth eased 3D turn with long rests and a light sweep over the cells (10 s cycle). The name has
+  // no effects. No glow on borders, cards, panels, titles or buttons; a tiny one on the logo, icons and switches.
+  // On with OS reduced motion (ignored at the owner's request), off with Livery's Animations switch.
   const motion=async()=>await page.evaluate(()=>{const spin=getComputedStyle(document.querySelector('[data-testid=mark-spin] .lv-spin'));
-   const stage=getComputedStyle(document.querySelector('[data-testid=mark-spin]'));
-   return {spin:spin.animationName,dur:spin.animationDuration,persp:stage.perspective,brand:getComputedStyle(document.querySelector('[data-testid=wordmark-text]')).animationName,
-    edge:getComputedStyle(document.querySelector('.lv-edge'),'::after').animationName,edgeShadow:getComputedStyle(document.querySelector('.lv-edge'),'::after').boxShadow,
-    fill:getComputedStyle(document.querySelector('.lv-edge')).filter}});
+   const stage=getComputedStyle(document.querySelector('[data-testid=mark-spin]'));const cell=document.querySelector('[data-testid=mark-spin] .lv-cell');
+   const name=getComputedStyle(document.querySelector('[data-testid=wordmark-text]'));
+   return {spin:spin.animationName,dur:spin.animationDuration,ease:spin.animationTimingFunction,persp:stage.perspective,glow:stage.filter,cell:cell?getComputedStyle(cell).animationName:'',
+    brand:name.animationName,brandTransform:name.transform,brandShadow:name.textShadow}});
   await page.emulateMedia({reducedMotion:'reduce'});
-  {const m=await motion();assert.equal(m.spin,'lv-spin-y');assert.equal(m.dur,'8s');assert.notEqual(m.persp,'none','mark has perspective');
-   assert.match(m.brand,/lv-stretch-in, lv-stretch/,'the name stretches in, then breathes');assert.equal(m.edge,'lv-edge-pulse','borders glow');
-   assert.match(m.edgeShadow,/inset/,'the glow is an edge line plus halo');assert.equal(m.fill,'none','the element itself does not glow')}
+  {const m=await motion();assert.equal(m.spin,'lv-turn');assert.equal(m.dur,'10s');assert.match(m.ease,/cubic-bezier/,'eased');assert.notEqual(m.persp,'none','mark has perspective');
+   assert.equal(m.cell,'lv-sweep','light sweeps over the cells');assert.match(m.glow,/drop-shadow/,'tiny glow on the logo');
+   assert.equal(m.brand,'none','the name does not move');assert.equal(m.brandTransform,'none');assert.equal(m.brandShadow,'none','the name does not glow')}
+  const glow=await page.evaluate(()=>{const out=[];for(const el of document.querySelectorAll('body *')){
+    if(el.closest('[data-testid=mark-spin],.lv-glow-icon,[data-slot=switch],[data-testid=dither],[data-testid=live-preview],.lv-tile,[aria-label$=" theme"]'))continue;
+    for(const pseudo of [null,'::after','::before']){const cs=getComputedStyle(el,pseudo);
+     if(/drop-shadow/.test(cs.filter)||/rgba?\(242, 194, 0[^)]*\) 0px 0px [1-9]/.test(cs.boxShadow))out.push(el.tagName+'.'+String(el.className).slice(0,50)+(pseudo||''))}}
+   return {out,edge:document.querySelectorAll('.lv-edge,.lv-edge-soft,.lv-edge-hover').length}});
+  assert.deepEqual(glow.out,[],'no accent glow outside the logo, icons and switches');assert.equal(glow.edge,0,'no glowing-edge classes left');
   engine.applyPatch({motion:false});await page.waitForFunction(()=>document.documentElement.dataset.motion==='off',null,{timeout:3000});
-  {const m=await motion();assert.equal(m.spin,'none','mark stands still with Animations off');assert.equal(m.brand,'none');assert.equal(m.edge,'none')}
+  {const m=await motion();assert.equal(m.spin,'none','mark stands still with Animations off');assert.equal(m.cell,'none')}
   engine.applyPatch({motion:true});await page.waitForFunction(()=>document.documentElement.dataset.motion==='on',null,{timeout:3000});
-  assert.equal((await motion()).spin,'lv-spin-y');
+  assert.equal((await motion()).spin,'lv-turn');
+  await page.evaluate(()=>document.documentElement.classList.add('lv-hidden'));
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('[data-testid=mark-spin] .lv-spin')).animationPlayState),'paused','paused while hidden');
+  await page.evaluate(()=>document.documentElement.classList.remove('lv-hidden'));
   await page.emulateMedia({reducedMotion:'no-preference'});
   for(const gone of ['Livery window','Open Claude in Livery','Halo'])assert.ok(!(await body()).includes(gone),`"${gone}" must not appear`);
 
@@ -126,7 +138,7 @@ test('Studio: five plain pages, one look, themes and wallpapers apply, and never
   await page.getByRole('heading',{name:'Supported apps'}).waitFor();
   await nav('Settings').click();await page.getByText('Start with Windows').waitFor();
   const heads=(await page.locator('main section h2').allInnerTexts()).map(t=>t.trim());
-  assert.deepEqual(heads,['Startup','Apps','Wallpapers','Corner panel','Privacy','About'],'settings sections in order');
+  assert.deepEqual(heads,['Startup','Appearance','Apps','Wallpapers','Corner panel','Privacy','About'],'settings sections in order');
   for(const gone of ['Command palette','Full genie','Cap blur','App look','Paddock','Cockpit','Swatchbook'])assert.ok(!(await body()).includes(gone),`"${gone}" must not appear`);
   assert.equal(await page.getByRole('radio').count(),0,'no look picker');
   await page.getByRole('switch',{name:'Share anonymous usage stats'}).waitFor();
@@ -163,8 +175,11 @@ test('First run: Welcome, then Terms of use that must be accepted, then never ag
 
   const terms=page.getByRole('dialog',{name:'Terms of use'});await terms.waitFor();
   const text=await terms.innerText();
-  for(const must of ['only changes how supported apps look on this PC','never reads, stores or sends your chats, prompts, API keys, passwords or subscription details',
-   'install ID','app version','daily "active" ping','No personal data','Settings → Privacy','without warranty','owner of the software'])assert.ok(text.includes(must),`terms mention "${must}"`);
+  const points=(await terms.getByTestId('terms-text').locator('li').allInnerTexts()).map(t=>t.trim());
+  assert.deepEqual(points,['Livery takes over the look of supported AI dashboards and changes their interface to enhance it.',
+   'Livery may restart supported apps so they open with Livery attached. It never edits your chats.',
+   "We don't store any personal data on our side.",'We take no responsibility for how you use Livery or how it affects your system.'],'exactly the four points');
+  for(const gone of ['install ID','warranty','owner of the software','Please read'])assert.ok(!text.includes(gone),`terms no longer say "${gone}"`);
   assert.ok(await terms.getByRole('button',{name:'Quit'}).isVisible(),'Quit is offered');
   assert.equal(engine.config.settings.firstRunDone,false,'nothing is saved before Accept');
   await terms.getByRole('button',{name:'Accept'}).click();
@@ -237,25 +252,36 @@ test('Wallpaper Engine: staged connect, falls back on older engines, live update
  }finally{await close()}
 });
 
-test('Activity: grouped under Today, Yesterday, Recent and History with sticky headers, kept across restarts',{timeout:60000},async()=>{
+test('Activity: grouped under Today, Yesterday, This week and Older with opaque sticky headers, kept across restarts',{timeout:60000},async()=>{
  const {browser,close,url}=await setup({firstRunDone:true});
  try{const day=new Date();day.setHours(0,0,0,0);const t0=day.getTime(),D=86400000;
   const old=[{id:4,app:'livery',text:'Entry today',at:Date.now()-60000},{id:3,app:'livery',text:'Entry yesterday',at:t0-D/2},
    {id:2,app:'livery',text:'Entry recent',at:t0-3*D},{id:1,app:'livery',text:'Entry history',at:t0-20*D}];
+  old.push(...Array.from({length:30},(_,i)=>({id:100+i,app:'livery',text:`Filler ${i}`,at:t0-25*D-i*1000})));
   const {page,errors}=await pageWith(browser,{'livery:prefs':ACCEPTED,'livery:activity':old});
   await page.goto(url);
   const rail=page.getByRole('complementary',{name:'Activity'});await rail.getByText('Entry history').waitFor();
-  assert.deepEqual((await rail.getByTestId('activity-group').allInnerTexts()).map(t=>t.trim().toLowerCase()),['today','yesterday','recent','history']);
-  for(const [g,t] of [['Today','Entry today'],['Yesterday','Entry yesterday'],['Recent','Entry recent'],['History','Entry history']])
+  assert.deepEqual((await rail.getByTestId('activity-group').allInnerTexts()).map(t=>t.trim().toLowerCase()),['today','yesterday','this week','older']);
+  for(const [g,t] of [['Today','Entry today'],['Yesterday','Entry yesterday'],['This week','Entry recent'],['Older','Entry history']])
    await rail.getByRole('region',{name:g}).getByText(t).waitFor();
-  assert.equal(await rail.getByTestId('activity-group').first().evaluate(el=>getComputedStyle(el).position),'sticky');
+  // Headers stick and are opaque (solid surface colour), so nothing shows through while scrolling.
+  const head=await rail.getByTestId('activity-group').first().evaluate(el=>{const cs=getComputedStyle(el);return {pos:cs.position,bg:cs.backgroundColor}});
+  assert.equal(head.pos,'sticky');assert.match(head.bg,/^rgb\(/,'header background is fully opaque');
+  await rail.getByTestId('activity-scroll').evaluate(el=>{el.scrollTop=el.scrollHeight});await page.waitForTimeout(150);
+  const stuck=await page.evaluate(()=>{const sc=document.querySelector('[data-testid=activity-scroll]'),top=sc.getBoundingClientRect().top;
+   const h=[...sc.querySelectorAll('[data-testid=activity-group]')].find(e=>Math.abs(e.getBoundingClientRect().top-top)<1.5);if(!h)return 'no stuck header';
+   const r=h.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return h.contains(hit)});
+  assert.equal(stuck,true,'a stuck header is on top of the entries scrolling under it');
+  // Entries fade and slide in: opacity + transform, 180 ms, staggered.
+  const enter=await rail.getByTestId('activity-item').nth(1).evaluate(el=>{const cs=getComputedStyle(el);return {name:cs.animationName,dur:cs.animationDuration,delay:cs.animationDelay}});
+  assert.equal(enter.name,'lv-enter');assert.equal(enter.dur,'0.18s');assert.equal(enter.delay,'0.03s','staggered');
 
   // A new entry lands under Today and is saved; a restart keeps everything.
   await navOf(page)('Themes').click();
   const t=THEMES[1];await page.getByRole('button',{name:`${t.name} theme`,exact:true}).click();
   await rail.getByRole('region',{name:'Today'}).getByText(`${t.name} picked for every app`).waitFor();
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('livery:activity')));
-  assert.equal(saved.length,5);assert.equal(saved[0].text,`${t.name} picked for every app`);
+  assert.equal(saved.length,old.length+1);assert.equal(saved[0].text,`${t.name} picked for every app`);
   await page.reload();await rail.getByText('Entry history').waitFor();
   await rail.getByText(`${t.name} picked for every app`).waitFor();
 
@@ -263,6 +289,86 @@ test('Activity: grouped under Today, Yesterday, Recent and History with sticky h
   await page.evaluate(()=>{const many=Array.from({length:400},(_,i)=>({id:i+1,app:'livery',text:`n${i}`,at:Date.now()-i*1000}));localStorage.setItem('livery:activity',JSON.stringify(many))});
   await page.reload();await rail.getByText('n0',{exact:true}).waitFor();
   assert.ok((await page.evaluate(()=>JSON.parse(localStorage.getItem('livery:activity')).length))<=300,'activity is capped at 300');
+  assert.deepEqual(errors,[]);
+ }finally{await close()}
+});
+
+/** Pretends to be the Tauri shell after load, answering `check_update`/`install_update` the given way. */
+async function fakeShell(page,reply){
+ await page.evaluate((reply)=>{window.isTauri=true;window.__calls=[];window.__TAURI_INTERNALS__={invoke:async(cmd)=>{window.__calls.push(cmd);
+  if(cmd==='check_update'){await new Promise(r=>setTimeout(r,250));if(reply.throw)throw reply.throw;return reply.value}
+  if(cmd==='install_update')return null;if(cmd==='get_autostart')return true;return null}}},reply);
+}
+
+test('Settings: dark mode without a flash, auto-attach toggles, plain update messages',{timeout:90000},async()=>{
+ const {browser,close,url}=await setup({firstRunDone:true});
+ try{const {page,errors}=await pageWith(browser,{'livery:prefs':ACCEPTED});const nav=navOf(page);
+  const patches=[];page.on('request',r=>{if(r.method()==='PATCH'&&r.url().includes('/api/config'))patches.push(JSON.parse(r.postData()||'{}'))});
+  await page.goto(url);await nav('Settings').click();
+  // Dark mode: instant, persisted locally and sent to the engine.
+  const dark=page.getByRole('switch',{name:'Dark mode'});await dark.waitFor();
+  assert.equal(await dark.getAttribute('aria-checked'),'false');
+  const bg=()=>page.evaluate(()=>getComputedStyle(document.body).backgroundColor);
+  const light=await bg();
+  await dark.click();
+  assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
+  assert.notEqual(await bg(),light,'palette switches at once');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('livery:dark')),'true');
+  await page.waitForTimeout(400);assert.ok(patches.some(p=>p.settings?.dark===true),'PATCH /api/config {settings:{dark:true}}');
+  // No flash: the dark palette is on <html> before the app script runs.
+  await page.reload({waitUntil:'commit'});
+  await page.waitForFunction(()=>document.documentElement!=null&&document.head!=null&&document.head.querySelector('script[src$="theme-boot.js"]'),null,{timeout:5000});
+  assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark','dark before the app mounts');
+  await page.getByText('Every AI app, your look.',{exact:false}).waitFor();
+  await nav('Settings').click();await page.getByRole('switch',{name:'Dark mode'}).click();
+  assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'light');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('livery:dark')),'false');
+
+  // Always launch with Livery (settings.autoAttach) and its running-apps companion, both on by default.
+  const auto=page.getByRole('switch',{name:'Always launch with Livery'});
+  const running=page.getByRole('switch',{name:'Also connect apps that are already open when Livery starts'});
+  assert.equal(await auto.getAttribute('aria-checked'),'true');assert.equal(await running.getAttribute('aria-checked'),'true');
+  await page.getByText('When an app you use opens, Livery connects to it automatically — keep this on and you never need to restart apps from here.').waitFor();
+  await running.click();await page.waitForTimeout(400);assert.ok(patches.some(p=>p.settings?.autoAttachRunning===false));
+  await auto.click();await page.waitForTimeout(400);assert.ok(patches.some(p=>p.settings?.autoAttach===false));
+  // Mirrored on the Apps page header.
+  await nav('Apps').click();
+  const mirror=page.getByRole('switch',{name:'Always launch with Livery'});assert.equal(await mirror.getAttribute('aria-checked'),'false');
+  await mirror.click();await page.waitForTimeout(400);assert.ok(patches.some(p=>p.settings?.autoAttach===true));
+  await nav('Settings').click();assert.equal(await page.getByRole('switch',{name:'Always launch with Livery'}).getAttribute('aria-checked'),'true');
+
+  // Updates: a spinner, then exactly one plain message. Raw errors never show.
+  const btn=page.getByTestId('update-check').getByRole('button',{name:'Check for updates'});
+  const status=page.getByTestId('update-status');
+  await btn.click();await status.filter({hasText:"Couldn't check for updates. Check your internet connection."}).waitFor();
+  await fakeShell(page,{value:{available:false,current:'2.3.0'}});
+  await btn.click();await status.filter({hasText:'Checking for updates…'}).waitFor();
+  await status.filter({hasText:"You're up to date (version 2.3.0)"}).waitFor();
+  await fakeShell(page,{throw:'error decoding response body: expected value at line 1 column 1'});
+  await btn.click();await status.filter({hasText:"Couldn't check for updates. Check your internet connection."}).waitFor();
+  assert.ok(!(await page.locator('body').innerText()).includes('expected value'),'raw error is never shown');
+  await fakeShell(page,{value:{available:true,version:'2.4.0',current:'2.3.0'}});
+  await btn.click();await status.filter({hasText:'Update available: version 2.4.0'}).waitFor();
+  await status.getByRole('button',{name:'Install and restart'}).click();
+  await page.waitForFunction(()=>window.__calls.includes('install_update'));
+  assert.deepEqual(errors,[]);
+ }finally{await close()}
+});
+
+test('Wallpapers: every Wallpaper Engine wallpaper the engine lists is shown, with the total',{timeout:90000},async()=>{
+ const {engine,server,browser,close,url}=await setup({firstRunDone:true,weConnected:true});
+ try{const N=260;
+  for(let i=0;i<N;i++)engine.we.result.items.push({id:`w${i}`,workshopId:`w${i}`,title:`Wall ${i}`,ok:true,kind:'video',width:3840,height:2160,thumb:'',media:'',preview:'',tags:[],_sizeKey:`w${i}`});
+  engine.we.result.items.push({id:'bad',workshopId:'bad',title:'Broken',ok:false,kind:'scene',width:0,height:0,tags:[]});engine.we.result.installed=true;
+  const res=await fetch(`http://127.0.0.1:${server.port}/api/we`,{headers:{Authorization:'Bearer ui-test-token'}}).then(r=>r.json());
+  const okCount=(res.items||res.result?.items||[]).filter(i=>i.ok).length;assert.equal(okCount,N);
+  const {page,errors}=await pageWith(browser,{'livery:prefs':ACCEPTED},{width:1280,height:800});
+  await page.goto(url);await navOf(page)('Wallpapers').click();
+  await page.getByTestId('we-total').filter({hasText:`${okCount} wallpapers`}).waitFor();
+  assert.equal(await page.locator('[aria-label="Wallpaper Engine"] .lv-tile').count(),okCount,'one tile per usable wallpaper, no cap');
+  await page.getByRole('button',{name:`Wall ${N-1}`,exact:true}).scrollIntoViewIfNeeded();
+  assert.ok(await page.getByRole('button',{name:`Wall ${N-1}`,exact:true}).isVisible(),'the last one renders');
+  assert.equal(await page.getByRole('button',{name:'Broken',exact:true}).count(),0,'unusable ones are left out');
   assert.deepEqual(errors,[]);
  }finally{await close()}
 });

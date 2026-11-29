@@ -20,7 +20,7 @@ import { createWorkshopWatcher, getMimeType, WallpaperVault } from './wallpaper/
 import { WeLibrary } from './wallpaper/we.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '2.3.0';
+export const VERSION = '2.3.5';
 
 /** Where bundled resources live: next to engine.cjs when packaged, the Tauri resources dir in dev. */
 export function resolveResourcesDir() {
@@ -691,14 +691,18 @@ export class LiveryEngine {
     if (!this.config.settings.installId) this.store.update({ settings: { installId: crypto.randomUUID() } });
     this.autoAttach = new AutoAttach({
       config: () => this.config,
-      attached: () => new Set(this.hosts.list().map((h) => h.platformId)),
-      endpoints: async () => new Set((await discoverAllCdpEndpoints()).map((e) => e.platformId)),
       relaunch: async (id) => {
         const r = await launchPlatformWithCdp(id, { restart: true, dataDir: this.paths.dataDir });
         this.kick(1500);
         return r;
       },
+      ports: async () => {
+        const m = new Map();
+        for (const e of await discoverAllCdpEndpoints()) m.set(e.platformId, [...(m.get(e.platformId) || []), Number(e.port)]);
+        return m;
+      },
       notice: (m) => this.notice(m),
+      log: this.log,
     });
     // Only the real engine (main.mjs) watches apps; tests and scripts never touch real apps.
     if (this.options?.autoAttach) this.autoAttach.start();

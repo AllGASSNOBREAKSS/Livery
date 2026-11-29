@@ -4,6 +4,7 @@ import { adoptMediaKey, api, discover, mediaUrl, subscribe } from "@/lib/engine"
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import type { LogoId, NameId } from "@/brand"
 import { themeById, type Theme } from "@/themes"
+import { applyLookToDocument, readDark, saveDark } from "@/lib/looks"
 
 export type View = "home" | "themes" | "wallpapers" | "apps" | "settings"
 
@@ -30,6 +31,12 @@ export type Settings = {
   telemetry?: boolean
   /** Wallpaper Engine was connected once; Studio never asks again */
   weConnected?: boolean
+  /** Studio's dark mode (the local copy in `livery:dark` wins, so the window never flashes) */
+  dark?: boolean
+  /** Connect supported apps to Livery when they open (default on) */
+  autoAttach?: boolean
+  /** Also reconnect apps that are already open when Livery starts (default on) */
+  autoAttachRunning?: boolean
 }
 
 /**
@@ -176,6 +183,8 @@ type Store = {
   weConnected: boolean; markWeConnected: () => void
   /** Engine version, when known. */
   version: string
+  /** Studio's dark mode. */
+  dark: boolean; setDark: (on: boolean) => void
   /** Apps that are themed right now, out of the supported ones. */
   themedCount: number; supportedCount: number
   /** Effective theme id for an app (its own, or the global one). */
@@ -201,6 +210,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [activity, setActivity] = useState<Activity[]>(readActivity)
   const [prefs, setPrefs] = useState<LocalPrefs>(readPrefs)
   const [version, setVersion] = useState("")
+  const [localDark, setLocalDark] = useState<boolean | null>(readDark)
   const prevApps = useRef<Map<string, AppState> | null>(null)
   const activitySeq = useRef(activity.reduce((m, a) => Math.max(m, a.id || 0), 0))
   const lookSynced = useRef(false)
@@ -376,6 +386,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .catch(() => {})
       .finally(() => void refresh())
   }
+  // The local copy wins (it is what paints the first frame); a fresh profile adopts the engine's copy.
+  const engineDark = cfg.settings?.dark
+  const dark = localDark ?? (typeof engineDark === "boolean" ? engineDark : false)
+  useEffect(() => {
+    applyLookToDocument(dark)
+    if (localDark === null && typeof engineDark === "boolean") saveDark(engineDark)
+  }, [dark, localDark, engineDark])
+  const setDark = (on: boolean) => { saveDark(on); setLocalDark(on); applyLookToDocument(on); patch({ settings: { dark: on } }) }
   const value: Store = {
     online, error, retry: () => { void discover().then(refresh) }, refresh,
     config: cfg, patch, we, perf, settings: cfg.settings || {},
@@ -396,7 +414,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setTelemetry: (on) => { updatePrefs({ telemetry: on }); patch({ settings: { telemetry: on } }) },
     weConnected: !!st.weConnected || !!prefs.weConnected,
     markWeConnected: () => { updatePrefs({ weConnected: true }); patch({ settings: { weConnected: true } }) },
-    version,
+    version, dark, setDark,
     themedCount: apps.filter((a) => a.status === "styled").length, supportedCount: SUPPORTED_APPS.length,
     themeFor, appThemeId, wallpaperName,
   }

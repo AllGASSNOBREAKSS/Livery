@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
+import { Loader2 } from "lucide-react"
 import { invoke, isTauri } from "@tauri-apps/api/core"
 import { toast } from "sonner"
 import { api } from "@/lib/engine"
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { WeConnectButton, WeConnectedChip } from "@/components/we-connect"
 import { TermsDialog } from "@/components/welcome"
-import { PageHeader, Panel } from "./common"
+import { AUTO_ATTACH_DESC, PageHeader, Panel } from "./common"
 
 function Toggle({ id, title, desc, on, change }: { id: string; title: string; desc: string; on: boolean; change: (on: boolean) => void }) {
   return (
@@ -31,7 +32,56 @@ function Row({ title, desc, children }: { title: string; desc?: string; children
 
 const Rows = ({ children }: { children: ReactNode }) => <div className="-my-3 flex flex-col divide-y divide-line">{children}</div>
 
-/** Settings, grouped: Startup, Apps, Wallpapers, Corner panel, Privacy, About. */
+/** What the shell's `check_update` returns (older shells send `downloaded`/`notes` and no `current`). */
+type UpdateReply = { available?: boolean; version?: string; current?: string; error?: string }
+export type UpdateState = { kind: "idle" } | { kind: "checking" } | { kind: "latest"; current: string } | { kind: "available"; version: string } | { kind: "installing"; version: string } | { kind: "error"; text: string }
+
+export const UPDATE_OFFLINE = "Couldn't check for updates. Check your internet connection."
+const INSTALL_FAILED = "Couldn't install the update. Check your internet connection and try again."
+
+/** Maps the shell's reply to exactly one plain message; raw errors (JSON parse messages and the like) never show. */
+export function updateStateFrom(r: UpdateReply | null | undefined, known: string): UpdateState {
+  if (!r || typeof r !== "object" || r.error) return { kind: "error", text: UPDATE_OFFLINE }
+  if (r.available && r.version) return { kind: "available", version: r.version }
+  if (r.available) return { kind: "error", text: UPDATE_OFFLINE }
+  return { kind: "latest", current: r.current || known }
+}
+
+function UpdateCheck() {
+  const s = useStore()
+  const [st, setSt] = useState<UpdateState>({ kind: "idle" })
+  const check = async () => {
+    setSt({ kind: "checking" })
+    try {
+      if (!isTauri()) throw new Error("not in the app")
+      setSt(updateStateFrom(await invoke<UpdateReply>("check_update"), s.version || "unknown"))
+    } catch { setSt({ kind: "error", text: UPDATE_OFFLINE }) }
+  }
+  const install = async (version: string) => {
+    setSt({ kind: "installing", version })
+    try { await invoke("install_update") } catch { setSt({ kind: "error", text: INSTALL_FAILED }) }
+  }
+  const busy = st.kind === "checking" || st.kind === "installing"
+  return (
+    <div className="flex flex-col gap-2 py-3" data-testid="update-check">
+      <div className="flex items-center justify-between gap-6">
+        <div className="flex flex-col gap-0.5"><span className="text-[14px] font-medium">Livery</span><span className="text-[12px] text-dim">{s.version ? `Version ${s.version}` : "Version unknown"}</span></div>
+        <Button size="sm" variant="outline" className="rounded-[8px]" onClick={check} disabled={busy}>Check for updates</Button>
+      </div>
+      {st.kind !== "idle" && (
+        <div role="status" aria-live="polite" className="flex items-center gap-2 text-[12.5px]" data-testid="update-status">
+          {st.kind === "checking" && <><Loader2 className="size-3.5 animate-spin text-dim" /><span className="text-dim">Checking for updates…</span></>}
+          {st.kind === "latest" && <span>You're up to date (version {st.current})</span>}
+          {st.kind === "available" && <><span>Update available: version {st.version}</span><Button size="sm" className="ml-auto rounded-[8px] font-semibold" onClick={() => install(st.version)}>Install and restart</Button></>}
+          {st.kind === "installing" && <><Loader2 className="size-3.5 animate-spin text-dim" /><span className="text-dim">Installing version {st.version}… Livery restarts when it's done.</span></>}
+          {st.kind === "error" && <span className="text-warn">{st.text}</span>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Settings, grouped: Startup, Appearance, Apps, Wallpapers, Corner panel, Privacy, About. */
 export function SettingsView() {
   const s = useStore()
   const [autostart, setAutostart] = useState(s.settings.startWithWindows !== false)
@@ -44,10 +94,6 @@ export function SettingsView() {
     try { if (!isTauri()) throw Error("Open the installed Livery app to change this"); await invoke("set_autostart", { enabled }); setAutostart(enabled); setting("startWithWindows")(enabled) }
     catch (e) { toast.error(String((e as Error).message || e)) }
   }
-  const check = async () => {
-    try { const r = await invoke<any>("check_update"); toast(r.available ? `Update ${r.version} available${r.downloaded ? " · installs when you quit" : ""}` : "Livery is up to date") }
-    catch (e) { toast.error(`Could not check for updates: ${e}. Check your connection and try again.`) }
-  }
   const weCount = s.backgrounds.filter((b) => b.group === "we").length
   const pairing = async () => {
     try { const r = await api("/api/extension/key"); setPair(`${r.port}:${r.key}`) }
@@ -56,7 +102,7 @@ export function SettingsView() {
 
   return (
     <>
-      <PageHeader title="Settings" right={<Button className="lv-edge-hover h-9 rounded-[8px] px-4 font-semibold" onClick={check}>Check for updates</Button>}>
+      <PageHeader title="Settings">
         How Livery starts, runs and treats your privacy. Changes save on their own.
       </PageHeader>
       <div className="grid grid-cols-1 gap-4 @4xl:grid-cols-2">
@@ -67,8 +113,16 @@ export function SettingsView() {
           </Rows>
         </Panel>
 
+        <Panel title="Appearance" desc="How Livery Studio itself looks. Your AI apps keep their theme.">
+          <Rows>
+            <Toggle on={s.dark} change={s.setDark} id="dark" title="Dark mode" desc="Graphite surfaces and light text, with the same yellow accent." />
+          </Rows>
+        </Panel>
+
         <Panel title="Apps" desc="How Livery treats your AI apps.">
           <Rows>
+            <Toggle on={on("autoAttach")} change={setting("autoAttach")} id="auto-attach" title="Always launch with Livery" desc={AUTO_ATTACH_DESC} />
+            <Toggle on={on("autoAttachRunning")} change={setting("autoAttachRunning")} id="auto-attach-running" title="Also connect apps that are already open when Livery starts" desc="Livery restarts them once so they open with Livery attached. Your chats are never touched." />
             <Toggle on={s.config.enabled} change={(enabled) => s.patch({ enabled })} id="all-apps" title="Theme my AI apps" desc="Turn off to show every app the way it normally looks." />
             <Toggle on={on("pauseHidden")} change={setting("pauseHidden")} id="pause" title="Pause when an app is hidden" desc="Stops videos and animations in minimised apps." />
             <Toggle on={on("batterySaver")} change={setting("batterySaver")} id="battery" title="Battery saver" desc="On battery, videos show as still pictures." />
@@ -109,9 +163,7 @@ export function SettingsView() {
 
         <Panel title="About" desc="Version, updates and quitting.">
           <Rows>
-            <Row title="Livery" desc={s.version ? `Version ${s.version}` : "Version unknown"}>
-              <Button size="sm" variant="outline" className="rounded-[8px]" onClick={check}>Check for updates</Button>
-            </Row>
+            <UpdateCheck />
             <Toggle on={on("autoUpdate")} change={setting("autoUpdate")} id="updates" title="Install updates automatically" desc="Only signed Livery releases." />
             <Row title="Quit Livery" desc="Stops theming until you open Livery again. Shortcut: Ctrl+Q.">
               <Button size="sm" variant="destructive" className="rounded-[8px]" onClick={() => void invoke("quit_app").catch(() => {})}>Quit</Button>

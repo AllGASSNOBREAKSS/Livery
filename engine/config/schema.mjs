@@ -44,6 +44,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   /** anonymous usage stats (install id, version, daily active ping) */
   telemetry: true,
   installId: '',
+  /** Studio dark mode */
+  dark: false,
 });
 
 export const DEFAULT_CONFIG = Object.freeze({
@@ -120,6 +122,7 @@ function validateSettings(raw) {
     weConnected: asBoolean(src.weConnected, d.weConnected),
     termsAccepted: typeof src.termsAccepted === 'string' && /^\d{4}-\d\d-\d\d/.test(src.termsAccepted) ? src.termsAccepted.slice(0, 40) : d.termsAccepted,
     telemetry: asBoolean(src.telemetry, d.telemetry),
+    dark: asBoolean(src.dark, d.dark),
     installId: typeof src.installId === 'string' && /^[a-f0-9-]{36}$/.test(src.installId) ? src.installId : d.installId,
   };
 }

@@ -3,9 +3,8 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Studio fonts (files in public/fonts, see the README there). `swap` shows the fallback at once, so a missing
-   file never blocks text. */
-@font-face { font-family: "Shadow of the Deads"; src: url("/fonts/ShadowOfTheDeads.otf") format("opentype"); font-display: swap; }
+/* Studio font: Coolvetica for everything, the name "Livery" included (in bold). File in public/fonts, see the
+   README there. `swap` shows the fallback at once, so a missing file never blocks text. */
 @font-face { font-family: "Coolvetica"; src: url("/fonts/Coolvetica%20Rg.otf") format("opentype"); font-weight: 100 900; font-display: swap; }
 
 :root {
@@ -15,10 +14,9 @@
   --lv-text: #121316; --lv-muted: #5D6168; --lv-accent: #F2C200; --lv-on-accent: #121316;
   --lv-ok: #1F9D55; --lv-warn: #C2410C;
   --lv-font: "Coolvetica", "Instrument Sans Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --lv-brand: "Shadow of the Deads", "Bebas Neue", Impact, "Arial Narrow Bold", "Segoe UI Black", sans-serif;
   --lv-mono: "IBM Plex Mono", ui-monospace, monospace;
   --lv-radius: 14px;
-  --lv-focus: #121316;
+  --lv-focus: #121316; --lv-warn-bg: #FFF3E8; --lv-warn-line: #F7C8A3;
   color-scheme: light;
 
   --radius: 0.5rem;
@@ -54,6 +52,17 @@
   --sidebar-border: var(--lv-line);
   --sidebar-ring: var(--lv-accent);
 }
+
+/* Dark Swatchbook: graphite surfaces, light text, the same accent. Set by public/theme-boot.js before first
+   paint (no flash) and by lib/looks.ts when the Settings switch changes. */
+html[data-theme="dark"] {
+  --lv-canvas: #141518; --lv-surface: #1E1F23; --lv-raised: #27292E; --lv-line: #33363C;
+  --lv-text: #ECEDEF; --lv-muted: #9A9FA7; --lv-accent: #F2C200; --lv-on-accent: #121316;
+  --lv-ok: #3DBE78; --lv-warn: #F08A4B; --lv-focus: #ECEDEF; --lv-warn-bg: #2E2219; --lv-warn-line: #5A3A22;
+  --destructive: #F2555A;
+  color-scheme: dark;
+}
+html[data-theme="dark"] body { background: var(--lv-canvas); }
 
 @theme inline {
   --font-sans: var(--lv-font);
@@ -140,54 +149,43 @@
 @keyframes shimmer { 0%, 100% { opacity: 1 } 50% { opacity: .82 } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important } }
 
-/* Brand motion and edge glow. Transform/opacity only, so it stays on the compositor. Livery's own Animations
-   switch turns it off (html[data-motion="off"]); the OS reduced-motion setting does not, at the owner's
-   request (class selectors with !important win over the rule above). Paused while the window is hidden. */
-@keyframes lv-spin-y { from { transform: rotateY(0deg) } to { transform: rotateY(360deg) } }
-@keyframes lv-stretch-in { 0% { transform: scaleX(.3); opacity: 0 } 60% { transform: scaleX(1.14); opacity: 1 } 100% { transform: scaleX(1); opacity: 1 } }
-@keyframes lv-stretch { 0%, 100% { transform: scaleX(1) } 50% { transform: scaleX(1.08) } }
-@keyframes lv-edge-pulse { 0%, 100% { opacity: .45 } 50% { opacity: 1 } }
+/* Logo motion. Transform/opacity only, so it stays on the compositor. Livery's own Animations switch turns it
+   off (html[data-motion="off"]); the OS reduced-motion setting does not, at the owner's request (class
+   selectors with !important win over the rule above). Paused while the window is hidden. */
+@keyframes lv-turn {
+  /* rest, then one smooth eased turn, then rest again: about 2.4 s of motion in a 10 s cycle */
+  0%, 58% { transform: rotateY(0deg) rotateX(0deg) }
+  70% { transform: rotateY(180deg) rotateX(8deg) }
+  82%, 100% { transform: rotateY(360deg) rotateX(0deg) }
+}
+/* A soft light passes over the dither cells after each turn (each cell's delay comes from its position). */
+@keyframes lv-sweep { 0%, 84%, 100% { opacity: 1 } 88% { opacity: .55 } 92% { opacity: 1 } }
 @keyframes lv-fade-in { from { opacity: 0 } to { opacity: 1 } }
 @keyframes lv-fade-out { from { opacity: 1 } to { opacity: 0 } }
 @keyframes lv-rise { from { opacity: 0; transform: translateY(6px) scale(.98) } to { opacity: 1; transform: none } }
+@keyframes lv-enter { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
 @keyframes lv-dot { 0%, 80%, 100% { transform: scale(.5); opacity: .35 } 40% { transform: scale(1); opacity: 1 } }
 @keyframes lv-ring { to { transform: rotate(360deg) } }
 
-/* The mark turns slowly in 3D (about 8 s a turn). */
-.lv-spin-stage { perspective: 360px; display: inline-grid; place-items: center; }
+.lv-spin-stage { perspective: 280px; display: inline-grid; place-items: center; }
 .lv-spin { display: inline-grid; transform-style: preserve-3d; will-change: transform; }
-/* The name: a stretch-in on load, then a slow breathing stretch. Origin left, so it grows away from the mark. */
-.lv-brand { font-family: var(--lv-brand); display: inline-block; transform-origin: 0 50%; letter-spacing: .02em; line-height: 1; }
+/* The name "Livery": Coolvetica, bold, no effects. */
+.lv-brand { font-family: var(--lv-font); font-weight: 700; display: inline-block; line-height: 1; letter-spacing: .01em; }
 
-/* Glow on edges only: a 1 px accent line plus a soft outer halo drawn by a pseudo-element, which only fades
-   (opacity), so nothing repaints. The element's own fill never glows. */
-.lv-edge { position: relative; }
-.lv-edge::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  /* inset line and inner halo (survive overflow clipping), plus an outer halo where there is room */
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lv-accent) 75%, transparent), inset 0 0 10px color-mix(in srgb, var(--lv-accent) 22%, transparent), 0 0 14px 1px color-mix(in srgb, var(--lv-accent) 34%, transparent);
-  opacity: .55; z-index: 1;
-}
-.lv-edge-soft::after { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lv-accent) 50%, transparent), 0 0 10px color-mix(in srgb, var(--lv-accent) 22%, transparent); opacity: .5; }
-/* Buttons and hover targets light their edge on hover/focus. */
-.lv-edge-hover { position: relative; }
-.lv-edge-hover::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0;
-  box-shadow: inset 0 0 0 1px var(--lv-accent), 0 0 12px 1px color-mix(in srgb, var(--lv-accent) 45%, transparent);
-  transition: opacity 180ms ease-out;
-}
-.lv-edge-hover:hover::after, .lv-edge-hover:focus-visible::after, .lv-edge-hover[aria-pressed="true"]::after, .lv-edge-hover[aria-current="page"]::after { opacity: 1; }
+/* Glow is gone from borders, cards, panels, titles and buttons. Only the logo, icons and switches keep a tiny one. */
+.lv-glow-mark { filter: drop-shadow(0 0 2.5px color-mix(in srgb, var(--lv-accent) 55%, transparent)); }
+.lv-glow-icon { filter: drop-shadow(0 0 2px color-mix(in srgb, var(--lv-accent) 40%, transparent)); }
+[data-slot="switch"][data-state="checked"] { box-shadow: 0 0 6px 0 color-mix(in srgb, var(--lv-accent) 45%, transparent); }
 
-html:not([data-motion="off"]) .lv-spin { animation: lv-spin-y 8s linear infinite !important; }
-html:not([data-motion="off"]) .lv-brand { animation: lv-stretch-in 900ms cubic-bezier(.2,.9,.25,1.1) both, lv-stretch 5s ease-in-out 1.2s infinite !important; }
-html:not([data-motion="off"]) .lv-edge::after { animation: lv-edge-pulse 4.2s ease-in-out infinite !important; }
+html:not([data-motion="off"]) .lv-spin { animation: lv-turn 10s cubic-bezier(.65,0,.35,1) infinite !important; }
+html:not([data-motion="off"]) .lv-spin .lv-cell { animation: lv-sweep 10s ease-in-out var(--lv-d, 0s) infinite !important; }
 html:not([data-motion="off"]) .lv-rise { animation: lv-rise 380ms cubic-bezier(.2,.8,.2,1) both !important; }
+html:not([data-motion="off"]) .lv-enter { animation: lv-enter 180ms cubic-bezier(.2,.8,.2,1) var(--lv-delay, 0ms) both !important; }
 html:not([data-motion="off"]) .lv-dot { animation: lv-dot 1.1s ease-in-out infinite !important; }
 html:not([data-motion="off"]) .lv-ring { animation: lv-ring 1s linear infinite !important; }
-html[data-motion="off"] .lv-spin, html[data-motion="off"] .lv-brand, html[data-motion="off"] .lv-edge::after,
+html[data-motion="off"] .lv-spin, html[data-motion="off"] .lv-spin .lv-cell, html[data-motion="off"] .lv-enter,
 html[data-motion="off"] .lv-rise, html[data-motion="off"] .lv-dot, html[data-motion="off"] .lv-ring { animation: none !important; }
-html[data-motion="off"] .lv-edge-hover::after { transition: none; }
-html.lv-hidden .lv-spin, html.lv-hidden .lv-brand, html.lv-hidden .lv-edge::after, html.lv-hidden .lv-dot, html.lv-hidden .lv-ring { animation-play-state: paused !important; }
+html.lv-hidden .lv-spin, html.lv-hidden .lv-spin .lv-cell, html.lv-hidden .lv-dot, html.lv-hidden .lv-ring { animation-play-state: paused !important; }
 
 /* Cross-fading layers for wallpaper and theme changes (opacity only). */
 .lv-fade-layer { position: absolute; inset: 0; }

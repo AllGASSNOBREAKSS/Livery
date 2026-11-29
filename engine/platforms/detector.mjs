@@ -277,11 +277,14 @@ export async function launchPlatformWithCdp(platformId, options = {}) {
       ...(def.exeCandidates || []).filter(p => fs.existsSync(p)),
       ...(def.exeGlobs || []).flatMap(expandGlobSimple),
     ].filter(Boolean))];
-    const psStop = "$desktopPaths = ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:LIVERY_RESTART_PATHS))); Get-Process | Where-Object { $_.Path -and $desktopPaths -contains $_.Path } | Stop-Process -Force -ErrorAction SilentlyContinue";
+    const psStop = "$desktopPaths = ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:LIVERY_RESTART_PATHS))); Get-Process | Where-Object { $_.Path -and $desktopPaths -contains $_.Path } | Stop-Process -Force -ErrorAction SilentlyContinue; foreach ($n in ($env:LIVERY_RESTART_NAMES -split ',')) { if ($n) { Get-Process -Name $n -ErrorAction SilentlyContinue | Where-Object { -not $_.Path -or $_.Path -like '*\\WindowsApps\\*' } | Stop-Process -Force -ErrorAction SilentlyContinue } }";
+    // Packaged (WindowsApps) apps hide their path from other processes, so they are also matched by name.
+    const packaged = Boolean(def.windowsAppId) || (def.exeGlobs || []).some((g) => /WindowsApps/i.test(g));
+    const restartNames = packaged ? def.processNames.filter((n) => /\.exe$/i.test(n)).map((n) => n.replace(/\.exe$/i, '')).join(',') : '';
     try {
       await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psStop], {
         windowsHide: true,
-        env: { ...process.env, LIVERY_RESTART_PATHS: Buffer.from(JSON.stringify(desktopPaths)).toString('base64') },
+        env: { ...process.env, LIVERY_RESTART_PATHS: Buffer.from(JSON.stringify(desktopPaths)).toString('base64'), LIVERY_RESTART_NAMES: restartNames },
         timeout: 6000,
       });
       await new Promise((r) => setTimeout(r, 550));

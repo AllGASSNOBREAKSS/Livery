@@ -25,6 +25,9 @@ export function PageHeader({ title, children, right }: { title: string; children
   return slot ? createPortal(node, slot) : node
 }
 
+/** What "Always launch with Livery" (settings.autoAttach) does, in Settings → Apps and on the Apps page. */
+export const AUTO_ATTACH_DESC = "When an app you use opens, Livery connects to it automatically — keep this on and you never need to restart apps from here."
+
 /** A section heading with a one-line explanation under it. */
 export function SectionHead({ title, desc, action, as: H = "h2" }: { title: string; desc?: ReactNode; action?: ReactNode; as?: "h2" | "h3" }) {
   return (
@@ -38,10 +41,10 @@ export function SectionHead({ title, desc, action, as: H = "h2" }: { title: stri
   )
 }
 
-/** Opaque, matte surface with a softly glowing edge. `desc` is the section's one-line explanation. */
+/** Opaque, matte surface with a plain 1 px line (no glow). `desc` is the section's one-line explanation. */
 export function Panel({ title, desc, action, children, className, flush = false }: { title?: string; desc?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
   return (
-    <section className={cn("lv-edge lv-edge-soft flex flex-col gap-4 rounded-[var(--lv-radius)] bg-surface ring-1 ring-line", !flush && "p-5", className)}>
+    <section className={cn("flex flex-col gap-4 rounded-[var(--lv-radius)] bg-surface ring-1 ring-line", !flush && "p-5", className)}>
       {(title || action) && <SectionHead title={title || ""} desc={desc} action={action} />}
       {children}
     </section>
@@ -108,23 +111,23 @@ export function ActivityIcon({ a, boxed = false }: { a: Activity; boxed?: boolea
   const inner = a.app === "we" || a.app === "wall"
     ? <ImageIcon className="size-3.5 shrink-0" />
     : a.app === "livery"
-      ? <Mark id={look.mark} size={14} ink={boxed ? "#F2F2EF" : look.tok.text} hot={look.tok.accent} />
+      ? <Mark id={look.mark} size={14} ink={boxed ? "#F2F2EF" : "currentColor"} hot={look.tok.accent} />
       : <BrandLogo id={a.app} size={boxed ? 12 : 14} />
-  if (!boxed) return <span className="mt-0.5 grid shrink-0 place-items-center text-dim">{inner}</span>
-  return <span className="mt-px grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-[#121316] text-white">{inner}</span>
+  if (!boxed) return <span className="lv-glow-icon mt-0.5 grid shrink-0 place-items-center text-dim">{inner}</span>
+  return <span className="lv-glow-icon mt-px grid size-[18px] shrink-0 place-items-center rounded-[5px] bg-[#121316] text-white ring-1 ring-white/10">{inner}</span>
 }
 
 export function ActivityEmpty({ className }: { className?: string }) {
   return <p className={cn("text-[12.5px] leading-snug text-dim", className)}>Nothing yet. Theme changes and app news show up here.</p>
 }
 
-export type ActivityGroup = { label: "Today" | "Yesterday" | "Recent" | "History"; items: Activity[] }
+export type ActivityGroup = { label: "Today" | "Yesterday" | "This week" | "Older"; items: Activity[] }
 
-/** Splits activity (newest first) into Today, Yesterday, Recent (the last 7 days) and History (older). */
+/** Splits activity (newest first) into Today, Yesterday, This week (the last 7 days) and Older. */
 export function groupActivity(items: Activity[], now = Date.now()): ActivityGroup[] {
   const day = new Date(now); day.setHours(0, 0, 0, 0)
   const today = day.getTime(), yesterday = today - 86400000, week = today - 6 * 86400000
-  const groups: ActivityGroup[] = [{ label: "Today", items: [] }, { label: "Yesterday", items: [] }, { label: "Recent", items: [] }, { label: "History", items: [] }]
+  const groups: ActivityGroup[] = [{ label: "Today", items: [] }, { label: "Yesterday", items: [] }, { label: "This week", items: [] }, { label: "Older", items: [] }]
   for (const a of items) groups[a.at >= today ? 0 : a.at >= yesterday ? 1 : a.at >= week ? 2 : 3].items.push(a)
   return groups.filter((g) => g.items.length)
 }

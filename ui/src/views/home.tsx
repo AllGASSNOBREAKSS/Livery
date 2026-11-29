@@ -14,12 +14,12 @@ export function HomeView() {
   const on = s.config.enabled
   return (
     <>
-      <PageHeader title="Home" right={<Button className="lv-edge-hover h-9 rounded-[8px] px-4 font-semibold" onClick={() => s.setView("themes")}>Change theme</Button>}>
+      <PageHeader title="Home" right={<Button className="h-9 rounded-[8px] px-4 font-semibold" onClick={() => s.setView("themes")}>Change theme</Button>}>
         Every AI app, your look. See what's on right now and change it in one click.
       </PageHeader>
       <div className="grid grid-cols-1 gap-4 @4xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <label htmlFor="livery-on" className={cn("lv-edge-soft flex cursor-pointer items-center gap-4 rounded-[var(--lv-radius)] bg-surface px-5 py-4 ring-1", on ? "lv-edge ring-hot" : "ring-line")}>
+          <label htmlFor="livery-on" className={cn("flex cursor-pointer items-center gap-4 rounded-[var(--lv-radius)] bg-surface px-5 py-4 ring-1", on ? "ring-hot" : "ring-line")}>
             <Switch id="livery-on" checked={on} onCheckedChange={(enabled) => s.patch({ enabled })} aria-label="Livery on" />
             <span className="flex flex-col">
               <span className="text-[15px] font-semibold">{on ? "Livery is on" : "Livery is off"}</span>
@@ -35,8 +35,8 @@ export function HomeView() {
                 <span className="truncate text-[12px] text-dim">Wallpaper: {s.wallpaperName}</span>
               </div>
               <div className="flex shrink-0 gap-2">
-                <Button variant="outline" className="lv-edge-hover rounded-[8px]" onClick={() => s.setView("themes")}>Change theme</Button>
-                <Button variant="outline" className="lv-edge-hover rounded-[8px]" onClick={() => s.setView("wallpapers")}>Change wallpaper</Button>
+                <Button variant="outline" className="rounded-[8px]" onClick={() => s.setView("themes")}>Change theme</Button>
+                <Button variant="outline" className="rounded-[8px]" onClick={() => s.setView("wallpapers")}>Change wallpaper</Button>
               </div>
             </div>
           </Panel>

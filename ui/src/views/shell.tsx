@@ -63,32 +63,40 @@ function OfflineNotice() {
   )
 }
 
-/** Activity rail: grouped under Today, Yesterday, Recent and History, with headers that stick while scrolling. */
+/** Stagger for entries fading in: the first few on screen cascade, later ones come in together. */
+const enterDelay = (i: number) => ({ ["--lv-delay" as string]: `${Math.min(i, 8) * 30}ms` })
+
+/**
+ * The right-hand column, as in the approved Swatchbook design: Activity. Entries are grouped under Today,
+ * Yesterday, This week and Older; each group's header sticks while scrolling and is opaque (solid surface), so
+ * nothing shows through it. New entries fade and slide in (180 ms, staggered; transform/opacity only).
+ */
 function ActivityRail() {
   const s = useStore()
   const now = useActivityClock()
   const groups = groupActivity(s.activity, now)
+  // Position of each group's first entry in the whole list, for the stagger.
+  const starts = groups.map((_, i) => groups.slice(0, i).reduce((m, g) => m + g.items.length, 0))
   return (
-    <aside aria-label="Activity" className="flex w-[260px] shrink-0 flex-col overflow-y-auto pt-1" data-testid="activity">
-      <div className="flex flex-col gap-0.5 px-1 pb-2">
-        <h2 className="text-[13px] font-semibold">Activity</h2>
-        <p className="text-[12px] leading-snug text-dim">What Livery did, newest first. Kept after restarts.</p>
+    <aside aria-label="Activity" className="flex w-[250px] shrink-0 flex-col" data-testid="activity">
+      <h2 className="shrink-0 px-1 pt-1 pb-2 text-[12.5px] font-semibold">Activity</h2>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-3" data-testid="activity-scroll">
+        <RailBoundary resetKey={String(s.activity.length)}>
+          {!groups.length && <ActivityEmpty className="rounded-[10px] bg-surface p-2.5 ring-1 ring-line ring-inset" />}
+          {groups.map((g, gi) => (
+            <section key={g.label} aria-label={g.label} className="flex flex-col gap-2 pb-3">
+              <h3 className="sticky top-0 z-10 rounded-[8px] bg-surface px-2.5 py-1.5 text-[11px] font-semibold tracking-wide text-dim uppercase ring-1 ring-line ring-inset" data-testid="activity-group">{g.label}</h3>
+              {g.items.map((a, i) => (
+                <div key={a.id} style={enterDelay(starts[gi] + i)} className={cn("lv-enter flex gap-2.5 rounded-[10px] p-2.5 text-[12.5px] leading-snug ring-1 ring-inset", a.warn ? "bg-[var(--lv-warn-bg)] ring-[var(--lv-warn-line)]" : "bg-surface ring-line")} data-testid="activity-item">
+                  <ActivityIcon a={a} boxed />
+                  <span className={cn("flex-1", a.warn ? "text-warn" : "text-ink")}>{a.text}</span>
+                  <span className="shrink-0 text-[11px] text-dim">{activityTime(a.at, now, g.label)}</span>
+                </div>
+              ))}
+            </section>
+          ))}
+        </RailBoundary>
       </div>
-      <RailBoundary resetKey={String(s.activity.length)}>
-        {!groups.length && <ActivityEmpty className="rounded-[10px] bg-surface p-2.5 ring-1 ring-line" />}
-        {groups.map((g) => (
-          <section key={g.label} aria-label={g.label} className="flex flex-col gap-2 pb-3">
-            <h3 className="sticky top-0 z-10 bg-canvas px-1 py-1 text-[11px] font-semibold tracking-wide text-dim uppercase" data-testid="activity-group">{g.label}</h3>
-            {g.items.map((a) => (
-              <div key={a.id} className={cn("flex gap-2.5 rounded-[10px] p-2.5 text-[12.5px] leading-snug ring-1", a.warn ? "bg-[#FFF3E8] ring-[#F7C8A3]" : "bg-surface ring-line")}>
-                <ActivityIcon a={a} boxed />
-                <span className={cn("flex-1", a.warn ? "text-warn" : "text-ink")}>{a.text}</span>
-                <span className="shrink-0 text-[11px] text-dim">{activityTime(a.at, now, g.label)}</span>
-              </div>
-            ))}
-          </section>
-        ))}
-      </RailBoundary>
     </aside>
   )
 }
@@ -98,7 +106,7 @@ export function Shell() {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
     <div className="relative isolate flex h-full flex-col overflow-hidden bg-canvas text-ink">
-      <LookDither animate={s.motion} />
+      <LookDither animate={s.motion} dark={s.dark} />
       <Titlebar>
         <Wordmark size={20} />
         <span className="sr-only" data-testid="themed-count">{`${s.themedCount} of ${s.supportedCount} apps themed`}</span>
@@ -107,7 +115,7 @@ export function Shell() {
             const on = s.view === id
             return (
               <button key={id} type="button" onClick={() => s.setView(id)} aria-current={on ? "page" : undefined}
-                className={cn("lv-edge-hover rounded-full px-3.5 py-1 text-[12.5px]", on ? "bg-ink text-white" : "text-dim hover:text-ink")}>{label}</button>
+                className={cn("rounded-full px-3.5 py-1 text-[12.5px]", on ? "bg-ink text-canvas" : "text-dim hover:text-ink")}>{label}</button>
             )
           })}
         </nav>
@@ -115,7 +123,7 @@ export function Shell() {
       <div className="flex min-h-0 flex-1 gap-4 px-4 pb-4">
         <main className="@container -mx-3 flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-px pb-3">
           <OfflineNotice />
-          <div ref={setSlot} className="lv-edge shrink-0 rounded-[14px] bg-surface px-5 pt-4 pb-3.5 ring-1 ring-line" />
+          <div ref={setSlot} className="shrink-0 rounded-[14px] bg-surface px-5 pt-4 pb-3.5 ring-1 ring-line" />
           <HeaderSlot.Provider value={slot}>
             <Page className="flex flex-1 flex-col gap-4" />
           </HeaderSlot.Provider>

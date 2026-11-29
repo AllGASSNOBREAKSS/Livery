@@ -39,6 +39,20 @@ struct UpdateInfo {
     version: String,
     notes: String,
     downloaded: bool,
+    /// the running version
+    current: String,
+    /// plain-language problem, empty when the check worked
+    error: String,
+}
+
+/// Turns updater errors into something a person can read. A missing release file (nothing published
+/// yet, or the newest release has no update file) means there is nothing newer: "up to date".
+fn update_error(e: &str) -> Option<String> {
+    let l = e.to_lowercase();
+    if l.contains("release json") || l.contains("status code") || l.contains("404") || l.contains("not found") {
+        return None;
+    }
+    Some("Couldn't check for updates. Check your internet connection and try again.".into())
 }
 
 fn engine(app: &AppHandle) -> SharedEngine {
@@ -196,26 +210,27 @@ fn perf_snapshot(app: AppHandle) -> serde_json::Value {
 }
 
 async fn run_update_check(app: &AppHandle, manual: bool) -> Result<UpdateInfo, String> {
+    let current = app.package_info().version.to_string();
+    let none = |error: String| UpdateInfo { available: false, version: String::new(), notes: String::new(), downloaded: false, current: current.clone(), error };
     let updater = app.updater().map_err(|e| e.to_string())?;
     let update = match updater.check().await {
         Ok(u) => u,
         Err(e) => {
-            if manual {
-                return Err(e.to_string());
-            }
-            log::warn!("update check failed: {e}");
-            return Ok(UpdateInfo { available: false, version: String::new(), notes: String::new(), downloaded: false });
+            log::warn!("update check: {e}");
+            let msg = update_error(&e.to_string()).unwrap_or_default();
+            if manual { let _ = app.emit("update", none(msg.clone())); }
+            return Ok(none(msg));
         }
     };
     let Some(update) = update else {
-        return Ok(UpdateInfo { available: false, version: String::new(), notes: String::new(), downloaded: false });
+        return Ok(none(String::new()));
     };
     let auto = engine(app)
         .call("GET", "/api/config", None, Duration::from_secs(3))
         .ok()
         .and_then(|c| c.pointer("/settings/autoUpdate").and_then(|v| v.as_bool()))
         .unwrap_or(true);
-    let mut info = UpdateInfo { available: true, version: update.version.clone(), notes: update.body.clone().unwrap_or_default(), downloaded: false };
+    let mut info = UpdateInfo { available: true, version: update.version.clone(), notes: update.body.clone().unwrap_or_default(), downloaded: false, current: current.clone(), error: String::new() };
     if auto {
         // Download silently; it installs on the next quit.
         if let Ok(bytes) = update.download(|_, _| {}, || {}).await {
@@ -297,11 +312,14 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     let a = app.clone();
                     tauri::async_runtime::spawn(async move {
                         match run_update_check(&a, true).await {
-                            Ok(i) if !i.available => {
-                                let _ = a.emit("toast", "Livery is up to date");
+                            Ok(i) if !i.available && i.error.is_empty() => {
+                                let _ = a.emit("toast", format!("Livery is up to date ({})", i.current));
                             }
-                            Err(e) => {
-                                let _ = a.emit("toast", format!("Update check failed: {e}"));
+                            Ok(i) if !i.available => {
+                                let _ = a.emit("toast", i.error);
+                            }
+                            Err(_) => {
+                                let _ = a.emit("toast", "Couldn't check for updates. Check your internet connection and try again.");
                             }
                             _ => {}
                         }
@@ -366,9 +384,22 @@ fn watch_power(app: AppHandle) {
 
 fn schedule_updates(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(20)).await;
+        tokio::time::sleep(Duration::from_secs(8)).await;
         loop {
-            let _ = run_update_check(&app, false).await;
+            if let Ok(info) = run_update_check(&app, false).await {
+                if info.available && info.downloaded {
+                    log::info!("installing required update {}", info.version);
+                    let pending = app.state::<Shell>().pending_update.lock().unwrap().take();
+                    if let (Some((_, bytes)), Ok(updater)) = (pending, app.updater()) {
+                        if let Ok(Some(update)) = updater.check().await {
+                            engine(&app).shutdown(false);
+                            if update.install(bytes).is_ok() {
+                                app.restart();
+                            }
+                        }
+                    }
+                }
+            }
             tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
         }
     });

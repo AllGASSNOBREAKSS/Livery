@@ -37,7 +37,7 @@ function Root() {
       </div>
       <PageBoundary><Welcome /></PageBoundary>
       <PageBoundary><WeConnectHost /></PageBoundary>
-      <Toaster position="bottom-right" theme="light" />
+      <Toaster position="bottom-right" theme={s.dark ? "dark" : "light"} />
     </MotionConfig>
   )
 }

@@ -80,7 +80,7 @@ function ConnectDialog({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-[rgba(18,19,22,.45)]" data-testid="we-connect">
       <section role="dialog" aria-modal="true" aria-label="Connect Wallpaper Engine"
-        className="lv-rise lv-edge flex w-[440px] max-w-[90vw] flex-col items-center gap-5 rounded-[18px] bg-surface p-8 text-center ring-1 ring-line">
+        className="lv-rise flex w-[440px] max-w-[90vw] flex-col items-center gap-5 rounded-[18px] bg-surface p-8 text-center ring-1 ring-line">
         <span className="relative grid size-16 place-items-center">
           {busy && <span aria-hidden className="lv-ring absolute inset-0 rounded-full border-[3px] border-line border-t-hot" />}
           <span className={cn("grid size-12 place-items-center rounded-full", stage === "done" || stage === "found" ? "bg-hot text-on-hot" : stage === "missing" || stage === "error" ? "bg-raised text-warn" : "bg-raised text-ink")}>
@@ -138,7 +138,7 @@ export function WeConnectHost() {
 
 /** "Connect Wallpaper Engine" button that opens the staged loader. */
 export function WeConnectButton({ className, size }: { className?: string; size?: "sm" | "default" }) {
-  return <Button size={size} className={cn("lv-edge-hover rounded-[8px] font-semibold", className)} onClick={() => setOpen(true)}><Link2 /> Connect Wallpaper Engine</Button>
+  return <Button size={size} className={cn("rounded-[8px] font-semibold", className)} onClick={() => setOpen(true)}><Link2 /> Connect Wallpaper Engine</Button>
 }
 
 /** "Connected · N" chip once Wallpaper Engine is connected. */

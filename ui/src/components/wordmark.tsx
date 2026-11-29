@@ -2,16 +2,15 @@ import { Mark3D } from "@/components/marks"
 import { LOOK } from "@/lib/looks"
 
 /**
- * The Livery mark turning in 3D, and the name "Livery" in Shadow of the Deads, which stretches in on load
- * and then breathes (index.css `.lv-spin`, `.lv-brand`). Both stop when Livery's Animations switch is off;
- * the OS reduced-motion setting is not consulted, so the brand stays animated on PCs that turn Windows
- * animations off.
+ * The Livery mark (a gentle eased 3D turn with long rests, then a soft light over its dither cells; index.css
+ * `.lv-spin`) and the name "Livery" in Coolvetica bold with no effects. The mark stops when Livery's Animations
+ * switch is off and pauses while the window is hidden. Colours follow the light/dark palette (currentColor).
  */
 export function Wordmark({ size = 20 }: { size?: number }) {
   return (
-    <span className="flex items-center gap-2.5" data-testid="wordmark">
-      <Mark3D id={LOOK.mark} size={size + 4} ink={LOOK.tok.text} hot={LOOK.tok.accent} />
-      <span className="lv-brand" style={{ fontSize: size + 2 }} data-testid="wordmark-text">Livery</span>
+    <span className="flex items-center gap-2.5 text-ink" data-testid="wordmark">
+      <Mark3D id={LOOK.mark} size={size + 4} ink="currentColor" hot={LOOK.tok.accent} />
+      <span className="lv-brand" style={{ fontSize: size + 1 }} data-testid="wordmark-text">Livery</span>
     </span>
   )
 }
