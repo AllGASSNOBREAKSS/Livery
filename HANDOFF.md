@@ -122,3 +122,9 @@ npm run release:local
 - `claude-plugin/`: a Claude Code plugin (marketplace "livery", plugin "livery-claude"). `hooks/register.tsx` is new. `hooks/make-colors.js` (Anthropic's palette builder), `core/palette.ts` and `core/colors.ts` are copied from Prism with LICENSE-prism-themes. The plugin reads `%APPDATA%\Livery\claude-look.json` at session start and every 2 s (mtime check) and applies it, falling back through the older API shapes.
 - `engine/claude.mjs`: `syncClaude` (on every push) writes the look file: theme colours, panel glass, and the wallpaper as a 48×27 rect mosaic blurred by `feGaussianBlur` (about 81 KB). `ensureClaudePlugin` installs the plugin once through the user's Claude Code CLI (`claude plugin marketplace add <resources>/claude-plugin` and `claude plugin install livery-claude@livery`). Verified that installed_plugins.json lists it.
 - Scope: Claude's Code tab and panels (palette, glass, backdrop). Claude's chat pages keep Claude's own look. Claude Desktop must be restarted once to load the plugin; that has not been done here, since the owner had Claude open.
+
+## v2.4.2 — 2026-11-29: Claude plugin verified in Claude Desktop
+
+- Claude Desktop 6.28899 runs Claude Code 2.1.330 (`%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude-code\2.1.330\…\claude.exe`) and leaves `~/.claude` plugins to that copy's loader. Validate the plugin with that binary (`claude.exe plugin validate claude-plugin`), not the older CLI on PATH.
+- Bug fixed: hook modules must not bind `$` to another name. `const $$ = $` made 2.1.330 reject the module silently. Every call is now written as `($ as unknown as Calls).theme.set(...)`.
+- Verified: status shows `engine 2.1.330, shape scene, colorsTaken true, isDrawn true`. The Code session shows the blurred wallpaper and frosted sidebar. The chat tab stays unthemed, because that API doesn't reach it.

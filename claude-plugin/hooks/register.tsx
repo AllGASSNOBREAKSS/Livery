@@ -67,10 +67,10 @@ function colorsFor(l: LiveryLook) {
 
 /** Sets colours and backdrop in one call, newest API shape first, falling back for older Claude Code builds. */
 async function apply($: EngineInterface) {
-  const $$ = $ as unknown as Calls
+
   const l = look
   if (!l || !l.enabled) {
-    if (applied) await $$.theme.clear().catch(() => $$.ui.backdrop(undefined).catch(() => undefined))
+    if (applied) await ($ as unknown as Calls).theme.clear().catch(() => ($ as unknown as Calls).ui.backdrop(undefined).catch(() => undefined))
     applied = ''
     return
   }
@@ -82,7 +82,7 @@ async function apply($: EngineInterface) {
     for (;;) {
       try {
         const res = await $.theme.set({ ...(scene ? { backdrop: { scene, glass: l.glass } } : {}), ...(colors ? { colors } : {}), ...(l.scheme ? { overrideColorScheme: l.scheme } : {}) })
-        void status($, { applied: true, isDrawn: res?.isDrawn, reason: res?.reason, colors: !!colors })
+        void status($, { applied: true, isDrawn: res?.isDrawn, reason: (res as { reason?: string } | undefined)?.reason, colors: !!colors })
         shape = 'scene'
         if (colors) colorsTaken = true
         applied = key
@@ -96,11 +96,11 @@ async function apply($: EngineInterface) {
   }
   if (!scene) return
   try {
-    await $$.theme.set({ backdrop: { id: scene, glass: l.glass, ...(l.scheme ? { colorScheme: l.scheme } : {}) } })
+    await ($ as unknown as Calls).theme.set({ backdrop: { id: scene, glass: l.glass, ...(l.scheme ? { colorScheme: l.scheme } : {}) } })
     shape = 'nested'
   } catch (err) {
     if (!older(err)) throw err
-    await $$.ui.backdrop({ id: scene, glass: l.glass })
+    await ($ as unknown as Calls).ui.backdrop({ id: scene, glass: l.glass })
     shape = 'older'
   }
   applied = key
