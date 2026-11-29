@@ -287,10 +287,21 @@ export async function launchPlatformWithCdp(platformId, options = {}) {
         env: { ...process.env, LIVERY_RESTART_PATHS: Buffer.from(JSON.stringify(desktopPaths)).toString('base64'), LIVERY_RESTART_NAMES: restartNames },
         timeout: 6000,
       });
-      await new Promise((r) => setTimeout(r, 550));
     } catch {
       // Non-fatal if process already exited
     }
+    // Single-instance apps (ChatGPT) hand a new launch to a copy that is still shutting down, which
+    // drops Livery's connection flag. Wait until every copy has really exited (up to 8 s).
+    // Only the app's own desktop exe (a CLI that shares a name, such as codex.exe, must not delay this).
+    const names = new Set(desktopPaths.map((p) => path.basename(p).toLowerCase()).filter((n) => !/-desktop\.exe$/.test(n)));
+    if (packaged && def.processNames?.[0]) names.add(def.processNames[0].toLowerCase());
+    for (let i = 0; i < 32; i++) {
+      const out = await execFileAsync('tasklist.exe', ['/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 5000 }).then((r) => String(r.stdout || r), () => '');
+      const alive = out.split(/\r?\n/).some((l) => { const m = /^"([^"]+)"/.exec(l); return m && names.has(m[1].toLowerCase()); });
+      if (!alive) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    await new Promise((r) => setTimeout(r, 400));
   }
 
   const spawnEnv = { ...process.env };

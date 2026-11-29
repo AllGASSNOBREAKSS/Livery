@@ -100,7 +100,9 @@ export class AutoAttach {
         const id = def.id;
         const exes = (def.processNames || []).filter((n) => /\.exe$/i.test(n));
         const pids = new Set(exes.flatMap((n) => [...(table.get(n.toLowerCase()) || [])]));
-        if (!pids.size) { this.known.delete(id); this.pending.delete(id); continue; }
+        // Fully closed: forget past attempts, so the next time it opens it is attached again.
+        // (Not during Livery's own reopen, which closes every copy for a moment.)
+        if (!pids.size) { this.known.delete(id); this.pending.delete(id); this.suspect.delete(id); if ((this.busyUntil.get(id) || 0) < now) { this.failures.delete(id); this.busyUntil.delete(id); } continue; }
         if (cfg.perApp?.[id]?.enabled === false) continue;
         if ((this.busyUntil.get(id) || 0) > now) continue;
         const known = this.known.get(id) || new Set();
@@ -118,10 +120,10 @@ export class AutoAttach {
         const portMap = await this.o.ports().catch(() => new Map());
         const ports = [...(portMap.get(id) || []), ...(id === 'chatgpt' ? portMap.get('codex') || [] : [])];
         const mains = (await Promise.all(exes.map((n) => mainProcesses(n)))).flat();
-        // Connected: every main carries the flag, or the connection answers and there is a single main
-        // (packaged apps start through a launcher, so the flag is not on the real process).
-        const connected = !mains.length || mains.every((m) => m.flagged) || (ports.length > 0 && mains.length === 1);
-        if (connected) { this.failures.delete(id); this.suspect.delete(id); continue; }
+        // Opened the normal way = no main carries the connection AND nothing answers on its port.
+        // Anything else (still starting, a launcher hand-off, a helper copy) is left alone.
+        const connected = !mains.length || mains.some((m) => m.flagged) || ports.length > 0;
+        if (connected) { this.failures.delete(id); this.suspect.delete(id); if (ports.length) this.o.connected?.(id); continue; }
         // Apps that are still starting (connection not answering yet) look unconnected for a moment:
         // act only if it still looks that way on a second check at least 8 s later.
         if (!this.suspect.has(id)) { this.suspect.set(id, now); this.known.delete(id); continue; }
@@ -129,7 +131,7 @@ export class AutoAttach {
         this.suspect.delete(id);
         // A window opened without the connection: reopen the app once with it.
         const fails = this.failures.get(id) || 0;
-        if (fails >= 3) continue; // the app keeps refusing; stop trying until Livery restarts
+        if (fails >= 3) continue; // this run of the app keeps refusing; tried again once it is closed and reopened
         this.failures.set(id, fails + 1);
         this.busyUntil.set(id, now + 30000);
         const res = await this.o.relaunch(id).catch((e) => ({ ok: false, error: e.message }));
@@ -137,6 +139,7 @@ export class AutoAttach {
         this.o.log?.info?.(`auto-attach ${id}: ${res?.ok ? 'reopened with Livery' : `failed: ${res?.error}`}`);
         this.o.notice?.(res?.ok ? `${name} opened with Livery` : `Livery couldn't connect to ${name}: ${res?.error || 'unknown error'}`);
         this.known.delete(id); // re-check the new processes after the reopen
+        this.o.connected?.(id);
       }
     } finally {
       this.firstTick = false;

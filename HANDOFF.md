@@ -110,3 +110,8 @@ npm run release:local
 - **Updates:** the endpoint is AllGASSNOBREAKSS/Livery. A missing release file now reads "up to date"; network errors show a plain message. A newer published version installs automatically at startup and restarts; settings in %APPDATA%\Livery are kept.
 - **Studio (ui):** the name has no effects; a refined logo turn; glow only on the logo, icons and switches; dark mode (`settings.dark`); activity grouped Today/Yesterday/This week/Older with opaque sticky headers; Terms reduced to four points and shown once; all Wallpaper Engine items always listed.
 - **Platforms:** Windows x64 only. The engine depends on WebView2, Windows process APIs, NSIS and Wallpaper Engine; macOS and Linux would need a port, and macOS must be built on a Mac. 32-bit Windows is not built (Windows 11 has no 32-bit edition, and the bundled ffmpeg is x64).
+
+## v2.3.9 — 2026-11-29 (installed, merged to main)
+
+- Auto-attach rule, final version: reopen only when no main process carries `--remote-debugging-port` AND no CDP port answers for the app (confirmed on a second check ≥8 s later). Starting apps, launcher hand-offs and helper copies are left alone. Before relaunching, it waits until every copy of the app's own exe has exited (up to 8 s), because single-instance apps such as ChatGPT drop the flag if an old copy is still alive. The retry counter resets when the user closes the app (not during Livery's own reopen). A connected app that is not themed yet triggers discovery at once; the idle scan is 10 s.
+- Verified on the installed build: DeepSeek opened from its normal shortcut was reopened with Livery about 10 s later and themed (Smoke, panel present); ChatGPT themed and was not reopened needlessly.

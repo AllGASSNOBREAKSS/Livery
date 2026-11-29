@@ -20,7 +20,7 @@ import { createWorkshopWatcher, getMimeType, WallpaperVault } from './wallpaper/
 import { WeLibrary } from './wallpaper/we.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const VERSION = '2.3.6';
+export const VERSION = '2.3.9';
 
 /** Where bundled resources live: next to engine.cjs when packaged, the Tauri resources dir in dev. */
 export function resolveResourcesDir() {
@@ -41,7 +41,7 @@ export const BUILTIN = Object.freeze([
 
 const PLATFORM_NAMES = Object.fromEntries(PLATFORM_DEFINITIONS.map((p) => [p.id, p.name]));
 const FALLBACK_POLL_ATTACHED_MS = 15000;
-const FALLBACK_POLL_IDLE_MS = 30000;
+const FALLBACK_POLL_IDLE_MS = 10000;
 
 function badgeFor(w, h, kind) {
   if (kind === 'still') return 'still image';
@@ -701,6 +701,8 @@ export class LiveryEngine {
         for (const e of await discoverAllCdpEndpoints()) m.set(e.platformId, [...(m.get(e.platformId) || []), Number(e.port)]);
         return m;
       },
+      // A connected app that is not themed yet (slow starters like ChatGPT): attach now, not on the next slow scan.
+      connected: (id) => { if (!this.hosts.list().some((h) => h.platformId === id || (id === 'chatgpt' && h.platformId === 'codex'))) this.kick(100); },
       notice: (m) => this.notice(m),
       log: this.log,
     });
